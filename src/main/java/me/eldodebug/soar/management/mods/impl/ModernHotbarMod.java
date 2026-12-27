@@ -166,7 +166,7 @@ int itemY = l - 4;
 		}
 	}
 
-	/** 经验显示：紧贴 hotbar 上方的一条细进度线 + 居中等级数字，像原版经验条一样自然融入。 */
+	/** 经验显示：普通主题保持热键栏上方细线；翱翔/冰冷主题占满底栏，经验信息放到物品栏右侧，避免压进物品栏。 */
 	private void drawExperienceBar(NanoVGManager nvg, ScaledResolution sr, Option option, AccentColor currentColor, EntityPlayer player) {
 		boolean chill = option.getTranslate().equals(TranslateText.CHILL);
 		boolean soar = option.getTranslate().equals(TranslateText.SOAR);
@@ -175,35 +175,57 @@ int itemY = l - 4;
 		float progress = Math.max(0.0F, Math.min(1.0F, expAnimation.getValue() / 100.0F));
 		float screenW = sr.getScaledWidth();
 		float screenH = sr.getScaledHeight();
-		float hotbarTop = chill ? screenH - 22.0F : barY;
-		float lineW = chill ? 164.0F : barWidth - 16.0F;
-		float lineX = screenW / 2.0F - lineW / 2.0F;
-		float lineY = chill ? hotbarTop + 2.2F : hotbarTop - 4.0F;
-		float lineH = 2.4F;
-		Color lineBg;
-		Color lineFill;
-		Color numberColor = Color.WHITE;
+		String level = String.valueOf(player.experienceLevel);
 		Color numberShadow = new Color(0, 0, 0, 150);
-		if(soar) {
-			lineBg = new Color(255, 255, 255, 52);
-			lineFill = new Color(255, 255, 255, 228);
-		} else if(chill) {
-			lineBg = new Color(255, 255, 255, 40);
-			lineFill = new Color(255, 255, 255, 220);
-		} else {
-			lineBg = new Color(10, 12, 16, 150);
-			lineFill = new Color(142, 226, 168, 235);
+
+		if(soar || chill) {
+			// Special themes occupy the whole bottom bar: place level + progress to the RIGHT of the 182px hotbar.
+			float centerY = screenH - 11.5F;
+			float expStart = screenW / 2.0F + 91.0F + 12.0F;
+			float expEnd = screenW - 12.0F;
+			if(expEnd - expStart < 24.0F) return;
+			float levelSize = 8.6F;
+			float levelW = nvg.getTextWidth(level, levelSize, Fonts.DEMIBOLD);
+			float levelX = expStart + levelW * 0.5F;
+			float barStart = expStart + Math.max(15.0F, levelW + 8.0F);
+			float barW = expEnd - barStart;
+			if(barW > 10.0F) barW = Math.min(156.0F, barW);
+			if(soar) {
+				float contentW = Math.min(expEnd - expStart, (barStart - expStart) + Math.max(0.0F, barW));
+				nvg.drawRoundedRect(expStart - 7.0F, centerY - 9.0F, contentW + 14.0F, 18.0F, 9.0F, new Color(16, 16, 22, 115));
+			}
+			float lineY = centerY - 1.2F;
+			float lineH = 2.4F;
+			Color lineBg = soar ? new Color(255, 255, 255, 52) : new Color(255, 255, 255, 46);
+			Color lineFill = soar ? new Color(255, 255, 255, 228) : new Color(255, 255, 255, 232);
+			if(barW > 10.0F) {
+				nvg.drawRoundedRect(barStart, lineY, barW, lineH, lineH / 2.0F, lineBg);
+				if(progress > 0.001F) {
+					float fillW = Math.max(lineH, barW * progress);
+					nvg.drawRoundedRect(barStart, lineY, fillW, lineH, lineH / 2.0F, lineFill);
+				}
+			}
+			nvg.drawCenteredTextMid(level, levelX, centerY + 0.7F, numberShadow, levelSize, Fonts.DEMIBOLD);
+			nvg.drawCenteredTextMid(level, levelX, centerY, Color.WHITE, levelSize, Fonts.DEMIBOLD);
+			return;
 		}
+
+		float hotbarTop = barY;
+		float lineW = barWidth - 16.0F;
+		float lineX = screenW / 2.0F - lineW / 2.0F;
+		float lineY = hotbarTop - 4.0F;
+		float lineH = 2.4F;
+		Color lineBg = new Color(10, 12, 16, 150);
+		Color lineFill = new Color(142, 226, 168, 235);
 		nvg.drawRoundedRect(lineX, lineY, lineW, lineH, lineH / 2.0F, lineBg);
 		if(progress > 0.001F) {
 			float fillW = Math.max(lineH, lineW * progress);
 			nvg.drawRoundedRect(lineX, lineY, fillW, lineH, lineH / 2.0F, lineFill);
 		}
-		String level = String.valueOf(player.experienceLevel);
 		float levelX = screenW / 2.0F;
 		float levelY = hotbarTop - 8.0F;
 		nvg.drawCenteredTextMid(level, levelX, levelY + 0.7F, numberShadow, 7.2F, Fonts.DEMIBOLD);
-		nvg.drawCenteredTextMid(level, levelX, levelY, numberColor, 7.2F, Fonts.DEMIBOLD);
+		nvg.drawCenteredTextMid(level, levelX, levelY, Color.WHITE, 7.2F, Fonts.DEMIBOLD);
 	}
 
 	@EventTarget
