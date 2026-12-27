@@ -19,7 +19,6 @@
       "chunk.MixinRenderChunk",
       "chunk.MixinVisGraph",
       "client.MixinMinecraft",
-      "dango.MixinDangoGlassTextStyle",
       "entity.MixinAbstractClientPlayer",
       "entity.MixinBaseAttribute",
       "entity.MixinEntity",

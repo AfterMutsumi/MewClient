@@ -383,6 +383,8 @@ public class DangoBridge implements me.eldodebug.soar.management.mods.HudLayerPr
      * 使用 Dango 真实行中心/滚动/全局 appear 和逐行实时字号（15 + 6*activeWeight）构造一条单连续轮廓。
      */
     public static void onCockpitLayout(float bx, float by, float bw, float bh, float rowH, float scale, boolean alignRight) {
+        // CSS: cockpit mask disabled — adaptive lyrics now live in the GlassText shader.
+        if (true) return;
         if (!available || cockpitMaskFailureLogged || bw <= 0.0F || bh <= 0.0F || rowH <= 0.0F || scale <= 0.0F) return;
         try {
             if (!bindCockpitLayout()) return;

@@ -22,15 +22,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class MixinDangoGlassTextStyle {
 
     @Inject(method = "<init>", at = @At("RETURN"), remap = false)
-    private void soarAdaptSolidText(CallbackInfo ci) {
+    private void soarAdaptTextStyle(CallbackInfo ci) {
         try {
             Field solidField = this.getClass().getDeclaredField("solid");
             solidField.setAccessible(true);
-            if (!solidField.getBoolean(this)) {
-                return;
-            }
+            boolean originalSolid = solidField.getBoolean(this);
             float ink = DangoCockpitGlow.inkNeed();
             float glow = DangoCockpitGlow.glowNeed();
+
+            // Glass mode is kept on dark, low-saturation backdrops. On bright or vivid backdrops the glass
+            // layer would refract/bloom the bright scene, so it falls back to the adaptive solid ink style.
+            if (!originalSolid && (ink < 0.72F || glow < 0.50F)) {
+                solidField.setBoolean(this, true);
+            }
 
             Field haloField = this.getClass().getDeclaredField("halo");
             haloField.setAccessible(true);
