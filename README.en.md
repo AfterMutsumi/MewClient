@@ -1,7 +1,7 @@
 # Mew Client (1.8.9)
 
 A Minecraft 1.8.9 client — a personally maintained fork of
-[Soar-Client/Legacy-SoarClient](https://github.com/Soar-Client/Legacy-SoarClient).
+[Soar-Client/Legacy-SoarClient](https://github.com/Soar-Client/Legacy-SoarClient), formerly named SoarClient-Custom.
 Unofficial build, not affiliated with or endorsed by the upstream team.
 Upstream copyright belongs to EldoDebug and all Soar Client contributors.
 
@@ -11,89 +11,65 @@ Upstream copyright belongs to EldoDebug and all Soar Client contributors.
 
 ## Install
 
-Download `SoarClient-7.1.2-Lite.zip` from [Releases](https://github.com/AfterMutsumi/SoarClient-Custom/releases/latest), extract it anywhere, run `install.bat`.
+Download the latest `MewClient-1.8.9-Lite.zip` from [Releases](https://github.com/AfterMutsumi/SoarClient-Custom/releases/latest), extract it completely, then choose one:
 
-The script finds your `.minecraft` automatically. If it can't, drag the folder onto `install.bat`, or run
+### Option 1 — drag in manually
+Drag the `.minecraft` folder you want onto `install.bat`. The installer uses exactly that folder; it will no longer silently redirect to the C: drive.
 
-```
-set "MINECRAFT_DIR=D:\your\path\.minecraft"
-```
+### Option 2 — double-click `install.bat` and choose
+Double-clicking scans for `.minecraft` folders but **never installs automatically**. It shows a menu:
 
-first. Afterwards fully close your launcher, reopen it, select `1.8.9-SoarClient` and log in with your own account.
+- every detected `.minecraft` is listed;
+- every ready drive (C, D, E, G, …) is also listed even when no `.minecraft` was detected on it; selecting it creates `<drive>:\.minecraft`;
+- `M` lets you type an explicit path, `R` rescans, `Q` quits.
 
-> The batch files are stored in **GBK (CP936)**. They display correctly when double-clicked on a
-> Chinese Windows system. If you edit them in Notepad or another editor, save as ANSI/GBK, not UTF-8 —
-> a UTF-8 save turns the Chinese text into mojibake and the path handling breaks with it.
+After choosing, files are copied. Fully close your launcher, reopen it, select version **`1.8.9-MewClient`** and log in with your own account.
 
-Requires **Java 8** (PCL2 ships one as `jre-legacy`). The game jar and 1.8 assets are not bundled —
-your launcher downloads them from the version manifest.
+Java 8 is required (PCL2 ships a suitable `jre-legacy`). The client jar and vanilla 1.8 resources are completed by the launcher from the version manifest.
 
-**OptiFine is not bundled** (its license forbids public redistribution). For shaders or higher frame
-rates, download [OptiFine 1.8.9](https://optifine.net/downloads) into the same launcher; the client
-enables the matching compat injections automatically.
+> `install.bat` is GBK (CP936); `install.ps1` and `ofadopt.ps1` are UTF-8 with BOM. Keep those encodings.
 
-The installer checks your `.minecraft` for OptiFine first: if it finds it, it prints the path and
-installs normally. If not, it shows the official site above — install OptiFine, come back and type `1`
-to re-check, or just press Enter to install SoarClient without it. Neither this project's server nor
-its GitHub Release hosts OptiFine files.
+## OptiFine
 
-After OptiFine is installed, run `install.bat` once more: if a patched OptiFine jar is present, the
-script links it into `1.8.9-SoarClient` for you (writes `optifine-1.8.9.jar` and adds the version-manifest
-entry) — no manual editing. If all it finds is the raw installer jar (never pressed Install), it says so
-and tells you to patch it first.
+**OptiFine is not bundled, downloaded or redistributed** (its license forbids public redistribution). Get the official 1.8.9 HD U build from [optifine.net/downloads](https://optifine.net/downloads).
+
+Putting the OptiFine installer jar into a folder is not enough on 1.8.9 — it must be patched first:
+
+1. Double-click your downloaded OptiFine jar, press **Install**, choose the same `.minecraft`, and wait for patching to finish.
+2. Run this package's `install.bat` once more.
+
+The installer searches `libraries\optifine`, `versions` and `libraries\soar\optifine` for an **already patched** OptiFine jar:
+
+- found: copies it to `libraries\soar\optifine\1.8.9\optifine-1.8.9.jar`, adds/updates `soar:optifine:1.8.9` in `versions\1.8.9-MewClient\1.8.9-MewClient.json`, and verifies size + SHA-1 before reporting success;
+- only the unpatched OptiFine installer jar is found (`patch/` entries): clearly reports that it is not patched yet and does **not** pretend to succeed;
+- none found: prints the official link and instructions.
+
+After linking, fully restart the launcher and start `1.8.9-MewClient`; OptiFine loads through the version library entry. This project and its GitHub Releases do not host OptiFine files.
 
 ## Features
 
-### Music player
-
-The music category in the mod menu and the music island on the main menu drive **DangoMusic** directly,
-covering both local playback and NetEase Cloud Music: home, search, playlists, queue, favorites and
-lyrics, a draggable progress bar, and one volume slider for both sources.
-
-- Music starts only once you enter a world. On the main menu just the currently playing source pauses;
-  a source you paused yourself stays paused.
-- Press `M` to toggle the music screen.
-- DangoMusic is optional. Without it the related UI degrades silently and everything else keeps working.
-
-### UI and rendering
-
-- **Menu blur**: real-time background blur for the pause menu, containers and chat, radius 0-40.
-- **Custom sky**: scale, speed, opacity and a two-color gradient.
-- **Redrawn mod menu**: category islands, title glow, icon set, unified theme colors.
-- **Home screen**: the changelog card is replaced by a music panel; the version pill opens the changelog.
-
-### HUD and mods
-
-Nametags (health / distance / ping / background / self), target indicator (floating ring, fades when
-occluded by blocks), player trail, script HUD (add HUD text by writing JSON), jump-reset indicator,
-no jump delay, pitch and yaw display, SnapTap.
-
-134 mods total.
+- **DangoMusic 1.8.0 cockpit lyrics**: a single connected frosted-glass silhouette whose row widths follow actual wrapped text and the live current-line font scale (original text or translation, whichever is wider), with smooth SDF joins, vertical fades and a GPU 32×32 perceived-brightness risk map layered over one menu-style Kawase blur.
+- **Redrawn mod menu**: island categories, header glow, icon system, Mew Client version badge, smooth scroll-boundary fades and an interruptible damped-spring transition for secondary setting pages.
+- **HUD editor**: right-side layer panel opens on click, collapses on blank click, with slimmer styling.
+- **F3 debug screen**: custom HUD, HUD backdrop blur and notifications are skipped while F3 is open so the vanilla debug overlay stays on top.
+- **Stability fixes**: NanoVG state synchronization after nametag / target-info draws, HUD colour and lighting reset across perspective changes, original stock Free Look implementation.
+- 135 registered mods including nametags, target info, Dango song card, script HUD and more.
 
 ## Build from source
 
-Requires **JDK 8**. Gradle 4.7 cannot start on JDK 9 or newer
-(`Could not create service of type ScriptPluginFactory`).
+JDK 8 is required. Gradle 4.7 does not run on JDK 9+.
 
 ```
 gradlew.bat setupDecompWorkspace
 gradlew.bat build --offline
 ```
 
-Output is `build/libs/SoarClient-Release.jar`. `libs/` ships seven jars that ForgeGradle puts on the
-classpath by default — **do not delete that directory**.
-
-For releases use `一键构建.bat`: build, stitch, deploy to the launcher, sync the version manifest.
-First run creates `build-config.ini` (gitignored) for the JDK 8 path, `.minecraft` directory and more;
-environment variables win. Set `SOAR_BUILD_ACTION=<number>` to run unattended.
+Output: `build/libs/SoarClient-Release.jar`. Keep the seven jars under `libs/`.
 
 ## License
 
-This project's code stays under upstream **LGPL-3.0**. When distributing a build you must also provide
-the corresponding source — that source is this repository at the matching commit, one-to-one with each
-release asset.
+Project code remains **LGPL-3.0**. Distributed builds must be accompanied by the corresponding source, which is this repository at the matching commit.
 
-Third-party libraries, fonts and sounds are listed in [NOTICE.md](NOTICE.md), full texts in [licenses/](licenses/).
+See [NOTICE.md](NOTICE.md) and [licenses/](licenses/) for third-party notices.
 
-The main menu footer shows `Mew Client v<version> · MiSans font © Xiaomi` to satisfy the
-attribution requirement of Xiaomi's MiSans font license.
+The main-menu footer shows `Mew Client v<version> · MiSans font © Xiaomi`.

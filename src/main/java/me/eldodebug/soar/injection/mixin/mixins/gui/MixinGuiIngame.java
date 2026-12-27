@@ -99,10 +99,10 @@ public abstract class MixinGuiIngame implements IMixinGuiIngame {
 		resetHudGlState();
 		new EventRenderDamageTint(partialTicks).call();
 		
-		if(!(mc.currentScreen instanceof GuiEditHUD)) {
+		// F3 调试界面由原版在 renderGameOverlay 内先画；自定义 HUD 不能再盖在它上面。
+		if(!(mc.currentScreen instanceof GuiEditHUD) && !mc.gameSettings.showDebugInfo) {
 			HudBackdropBlur.prepare();
-		new EventRender2D(partialTicks).call();
-			
+			new EventRender2D(partialTicks).call();
 			if(!(mc.currentScreen instanceof GuiModMenu)) {
 				new EventRenderNotification().call();
 			}

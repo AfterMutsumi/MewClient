@@ -1,14 +1,42 @@
 # 更新日志
 
-本文件记录 SoarClient-Custom 相对上游
+本文件记录 Mew Client（原名 SoarClient-Custom）相对上游
 [Soar-Client/Legacy-SoarClient](https://github.com/Soar-Client/Legacy-SoarClient) 基线的全部改动。
 
 上游基线提交：`cd02a9e`（`Update LICENSE`）。
-本项目是从该基线 fork 出来的 1.8.9 客户端，项目名统一为 **SoarClient-Custom**，许可 LGPL-3.0。
+本项目是从该基线 fork 出来的 1.8.9 客户端，项目名统一为 **Mew Client**，许可 LGPL-3.0。
 
 条目按时间倒序。每条都对应仓库里真实存在的提交，提交号列在末尾。
 
 ---
+
+## 2026-12-27
+
+### 重新发布（Mew Client 1.8.9）
+
+- **客户端品牌统一为 Mew Client 1.8.9**：窗口标题、主菜单、模组菜单版本徽章（原先把 `SoarClient-Custom` 写死的位置已改为 `Mew Client`）、Discord RPC、脚本 HUD 说明同步。分发包、版本目录、版本清单 id 改为 `MewClient-1.8.9-Lite` / `1.8.9-MewClient`；旧版本 `1.8.9-SoarClient` 不再作为新安装器的目标。
+- **重写一键安装器**（包内 `install.bat` + `install.ps1`）：
+  - 拖入 `.minecraft` 到 `install.bat`：按拖入路径直接安装，不再擅自装去 C 盘。
+  - 双击运行：扫描本机 `.minecraft` 后列出菜单，**不会自动安装**；检测到的全部路径都列出来；同时把每个可用磁盘（固定盘/可移动盘）都列出来，即使该盘没有检测到 `.minecraft` 也可以选择，选中后在该盘创建 `<盘符>:\.minecraft`。支持 `M` 手动输入路径、`R` 重新检测、`Q` 退出。
+  - 安装前备份已有版本清单；安装后校验客户端 jar 大小与 SHA-1。
+- **OptiFine 接入修复**（`ofadopt.ps1`）：
+  - 旧脚本只改 `1.8.9-SoarClient` 对照清单，与新包 `1.8.9-MewClient` 不一致；现在默认操作 `versions\1.8.9-MewClient\1.8.9-MewClient.json`。
+  - 在 `libraries\optifine`、`versions`、`libraries\soar\optifine` 中扫描并分类 jar：含 `patch/` 判定为未打补丁的安装器原文件，静默跳过并提示先运行 OptiFine Install；含 `net/optifine/` 且不带 Forge/Sponge 的判定为已打补丁，复制为 `libraries\soar\optifine\1.8.9\optifine-1.8.9.jar` 并插入/更新 `soar:optifine:1.8.9`，写入后重新读取清单核对 size/sha1 才报告成功。
+  - 只放 OptiFine 安装器原文件不会生效，安装器会明确提示未接入；安装包与 Release 仍不分发、不下载 OptiFine。
+  - 文档移除了 `###还没修####` 占位；README 中英文同步为真实流程。
+- **验证**：在隔离的假 `.minecraft` 中用真实已打补丁 OptiFine jar 实测安装器——手动拖入路径安装成功，清单 47 → 48 条、OptiFine jar 落盘且 size/SHA-1 匹配、重跑仍保持 48 条且不重复；仅放安装器原文件时不接入并提示；无 OptiFine 时正常安装 47 条清单。
+
+### 界面、HUD 与稳定性（本工作区同步进 GitHub 的改动）
+
+- **Dango 驾驶舱歌词遮罩**：复用菜单同款整层 Kawase 模糊；单张连续 SDF 轮廓按每行实际换行结果与实时字号（`15 + 6×activeWeight`）计算宽度，原文/译文取宽者；左右 12 逻辑像素统一内边距；上下按行可见度平滑淡出；GPU 32×32 感知亮度风险图驱动局部压暗，不做每行独立模糊或重复叠加；修复风险 FBO 绑定顺序造成的 HUD 消失。
+- **F3 调试界面**：开启 F3 时跳过自定义 HUD、HUD 背景模糊与通知绘制，原版 F3 调试信息显示在最上层，不再被 HUD 组件遮挡；关闭 F3 后自动恢复。
+- **模组菜单**：二级设置页改用可打断的临界阻尼弹簧过渡，关闭途中重新打开或滚动切换无跳变；版本徽章显示 Mew Client；首页「运行中的功能 / 收藏」滚动列表上下边界加入渐隐；卡片入场、搜索/收藏/分类筛选等前序本地改动一并同步。
+- **HUD 编辑界面**：右侧层级入口悬停只放大提示，点击才展开，点击空白收起；面板收窄到 150×350、更低调的底色与描边；经验等级整体下移 3px 贴近经验条。
+- **名称标签 / 目标信息**：NanoVG 离屏重绘后强制把实际纹理绑定归零并同步 GlStateManager 颜色/混合缓存，修复多人场景血条、饱食度 HUD 偶发纯白；名称标签缩放上限收至 2.0、隐身玩家不渲染；目标信息面板离屏绘制时的背景模糊请求不再漏到主屏幕形成独立矩形。
+- **HUD 颜色**：每帧 HUD 开始与 EventRender2D 前直接写 raw GL 白色并关闭残留光照/雾；Dango 绘制边界恢复颜色、纹理与混合状态，降低切换视角 HUD 变灰的概率。
+- **动画与聊天**：聊天恢复原生绘制位置（撤销会上移到顶部的提前绘制实验）；二级页弹簧动画替换 600ms 重置式缓动。
+- **Free Look**：本轮多次实验后已完整还原为仓库原始实现（`FreelookMod.java` 与基线一致，自定义淡入淡出/相机/隐藏模型注入全部移除）。
+- **构建产物**：`soarclient-mewclient.jar` 42,713,506 B / SHA-1 `30b16931db2c737ad1889ef206253200a2b5ec21`。
 
 ## 2026-12-19
 
