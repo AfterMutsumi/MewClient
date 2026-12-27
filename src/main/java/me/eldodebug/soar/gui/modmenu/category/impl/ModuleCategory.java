@@ -125,8 +125,9 @@ public class ModuleCategory extends Category {
 
 	/** 搜索结果重排动画状态：从上一帧的位置/方向飞向新的排名位置。 */
 	private static final class SearchMotion {
-		final float fromX, fromY, startAt, duration, fromAlpha;
-		SearchMotion(float fromX, float fromY, float startAt, float duration, float fromAlpha) {
+		final float fromX, fromY, duration, fromAlpha;
+		final long startAt;
+		SearchMotion(float fromX, float fromY, long startAt, float duration, float fromAlpha) {
 			this.fromX = fromX; this.fromY = fromY; this.startAt = startAt; this.duration = duration; this.fromAlpha = fromAlpha;
 		}
 	}
