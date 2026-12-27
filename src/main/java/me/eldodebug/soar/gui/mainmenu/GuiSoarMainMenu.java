@@ -137,6 +137,8 @@ public class GuiSoarMainMenu extends GuiScreen {
 			if(!isFirstLogin) {
 				drawButtons(mouseX, mouseY, sr, nvg);
 			}
+			// Footer text belongs to the UI layer, never to the wallpaper: keep it crisp and unaffected by wallpaper blur/overlay.
+			drawFooter(sr, instance, nvg);
 		});
 		
 		if(!isFirstLogin) {
@@ -158,7 +160,15 @@ public class GuiSoarMainMenu extends GuiScreen {
 		super.drawScreen(mouseX, mouseY, partialTicks);
 	}
 	
-	private void drawNanoVG(ScaledResolution sr, Soar instance, NanoVGManager nvg) {
+		private void drawFooter(ScaledResolution sr, Soar instance, NanoVGManager nvg) {
+		String copyright = "Copyright Mojang AB. Do not distribute!";
+		nvg.drawText(copyright, sr.getScaledWidth() - (nvg.getTextWidth(copyright, 9, Fonts.REGULAR)) - 4, sr.getScaledHeight() - 12, new Color(255, 255, 255, 225), 9, Fonts.REGULAR);
+		// MiSans license notice.
+		String brand = "Mew Client v" + instance.getVersion() + "  \u00b7  MiSans font \u00a9 Xiaomi";
+		nvg.drawText(brand, 4, sr.getScaledHeight() - 12, new Color(255, 255, 255, 235), 9, Fonts.REGULAR);
+	}
+
+private void drawNanoVG(ScaledResolution sr, Soar instance, NanoVGManager nvg) {
 		
 		String copyright = "Copyright Mojang AB. Do not distribute!";
 		Background currentBackground = instance.getProfileManager().getBackgroundManager().getCurrentBackground();
@@ -181,12 +191,7 @@ public class GuiSoarMainMenu extends GuiScreen {
 			nvg.drawImage(bg.getImage(), bgX, bgY, bgWidth, bgHeight);
 		}
 
-		nvg.drawText(copyright, sr.getScaledWidth() - (nvg.getTextWidth(copyright, 9, Fonts.REGULAR)) - 4, sr.getScaledHeight() - 12, new Color(255, 255, 255), 9, Fonts.REGULAR);
 
-		// MiSans 的许可协议要求「在软件中特别注明使用了 MiSans 字体」，左下角这行就是那个注记。
-		// 不要把字体文件单独再分发出去 —— 协议只允许随软件嵌入。
-		String brand = "Mew Client v" + instance.getVersion() + "  \u00b7  MiSans font \u00a9 Xiaomi";
-		nvg.drawText(brand, 4, sr.getScaledHeight() - 12, new Color(255, 255, 255), 9, Fonts.REGULAR);
 	}
 	
 	/** 壁纸比屏幕多画出去的像素，视差位移只能在这个范围内用掉。 */
