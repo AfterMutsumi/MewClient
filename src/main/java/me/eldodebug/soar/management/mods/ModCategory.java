@@ -6,6 +6,7 @@ import me.eldodebug.soar.utils.animation.simple.SimpleAnimation;
 
 public enum ModCategory {
 	ALL(TranslateText.ALL),
+	RUNNING(TranslateText.RUNNING),
 	FAVORITE(TranslateText.FAVORITE),
 	HUD(TranslateText.HUD),
 	RENDER(TranslateText.RENDER),

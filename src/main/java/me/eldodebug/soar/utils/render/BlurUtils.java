@@ -5,6 +5,7 @@ import org.lwjgl.opengl.GL11;
 import me.eldodebug.soar.management.event.impl.EventShader;
 import me.eldodebug.soar.logger.SoarLogger;
 import me.eldodebug.soar.utils.render.blur.BlurController;
+import me.eldodebug.soar.utils.render.blur.KawaseBlur;
 import me.eldodebug.soar.utils.render.blur.BlurRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.shader.ShaderGroup;
@@ -112,27 +113,23 @@ public class BlurUtils {
 			return;
 		}
 
-		ShaderGroup blurGroup = BlurRenderer.acquire(mc);
-
-		if (blurGroup == null) {
-			return;
+		// v8.0 手写 Kawase 模糊 + 旧版菜单模糊的磨砂遮罩（同一次最终合成逐像素混合）。
+		int radius = (int) Math.round(BlurController.getRadius());
+		if (radius > 0) {
+			KawaseBlur.render(BlurController.getRadius(), BlurController.getMaskStart(), BlurController.getMaskEnd(),
+				BlurController.getMaskStrength(), BlurController.isMaskInverted());
 		}
-
-		BlurRenderer.applyUniforms();
-		BlurRenderer.logFirstFrame(mc);
-
-		event.getGroups().add(blurGroup);
 	}
 
 	/** 模组关掉 / 界面全部退出时释放显存。 */
 	public static void dispose() {
 		BlurController.reset();
-		BlurRenderer.dispose();
+		KawaseBlur.dispose();
 	}
 
 	/** 资源重载后调用。 */
 	public static void reload() {
 		BlurController.reset();
-		BlurRenderer.reload();
+		KawaseBlur.dispose();
 	}
 }

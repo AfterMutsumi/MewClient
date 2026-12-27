@@ -59,8 +59,8 @@ public class Soar {
 	private WaypointManager waypointManager;
 	
 	public Soar() {
-		name = "Soar";
-		version = "Custom";
+		name = "Mew Client";
+		version = "1.8.9";
 	}
 	
 	public void start() {

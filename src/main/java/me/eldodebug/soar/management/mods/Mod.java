@@ -69,6 +69,10 @@ public class Mod {
 	public String getNameKey() {
 		return nameTranslate.getKey();
 	}
+	
+	public String getDescriptionKey() {
+		return descriptionTranslate.getKey();
+	}
 
 	public boolean isHide() {
 		return hide;

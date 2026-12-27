@@ -40,7 +40,7 @@ public class ScriptManager {
 	private static final String DEFAULT_COORDS_FILE = "coords.json";
 	private static final String DEFAULT_README_FILE = "README.txt";
 
-	private static final String DEFAULT_README_CONTENT = "SoarClient 脚本 HUD 使用说明\n"
+	private static final String DEFAULT_README_CONTENT = "Mew Client 脚本 HUD 使用说明\n"
 			+ "==============================\n"
 			+ "\n"
 			+ "这个目录里每个 .json 文件就是一块 HUD。改完保存，游戏里会自动读取（最多 1 秒延迟）；\n"

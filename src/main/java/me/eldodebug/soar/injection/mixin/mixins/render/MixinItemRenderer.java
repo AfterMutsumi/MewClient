@@ -4,6 +4,7 @@ import org.lwjgl.opengl.GL11;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -15,6 +16,7 @@ import me.eldodebug.soar.management.event.impl.EventFireOverlay;
 import me.eldodebug.soar.management.event.impl.EventRenderItemInFirstPerson;
 import me.eldodebug.soar.management.event.impl.EventWaterOverlay;
 import me.eldodebug.soar.management.mods.impl.OldAnimationsMod;
+import me.eldodebug.soar.management.mods.impl.ForceMainHandMod;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.AbstractClientPlayer;
 import net.minecraft.client.entity.EntityPlayerSP;
@@ -43,6 +45,29 @@ public class MixinItemRenderer {
     @Shadow
     private int equippedItemSlot;
     
+	@Unique
+	private boolean mewLeftHandMirror;
+
+	@Inject(method = "renderItemInFirstPerson", at = @At("HEAD"))
+	private void mewForceLeftHandPre(CallbackInfo ci) {
+		ForceMainHandMod fm = ForceMainHandMod.getInstance();
+		if (fm != null && fm.isToggled() && !fm.isRightHand()) {
+			GlStateManager.pushMatrix();
+			GlStateManager.scale(-1.0F, 1.0F, 1.0F);
+			GL11.glFrontFace(GL11.GL_CW);
+			mewLeftHandMirror = true;
+		}
+	}
+
+	@Inject(method = "renderItemInFirstPerson", at = @At("RETURN"))
+	private void mewForceLeftHandPost(CallbackInfo ci) {
+		if (mewLeftHandMirror) {
+			mewLeftHandMirror = false;
+			GL11.glFrontFace(GL11.GL_CCW);
+			GlStateManager.popMatrix();
+		}
+	}
+
 	@Inject(method = "renderItemInFirstPerson", at = @At("HEAD"))
 	public void renderItemInFirstPerson(CallbackInfo ci) {
 		new EventRenderItemInFirstPerson().call();

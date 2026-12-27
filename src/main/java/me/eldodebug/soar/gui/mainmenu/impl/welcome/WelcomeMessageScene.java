@@ -33,8 +33,8 @@ public class WelcomeMessageScene extends MainMenuScene {
 		
 		ScaledResolution sr = new ScaledResolution(mc);
 		NanoVGManager nvg = Soar.getInstance().getNanoVGManager();
-		String welcomeMessage = "Welcome to Soar Client";
-		String setupMessage = "Let's start setting up the Soar Client!";
+		String welcomeMessage = "Welcome to Mew Client";
+		String setupMessage = "Let's start setting up Mew Client!";
 		
 		BlurUtils.drawBlurScreen(14);
 		

@@ -234,7 +234,7 @@ public abstract class MixinMinecraft implements IMixinMinecraft {
     
 	@Redirect(method = "createDisplay", at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/Display;setTitle(Ljava/lang/String;)V"))
 	public void overrideTitle(String title) {
-		Display.setTitle("Soar Client " + Soar.getInstance().getVersion() + " for " + title);
+		Display.setTitle("Mew Client for " + title);
 	}
 	
     @Inject(method = "updateFramebufferSize", at = @At("HEAD"))

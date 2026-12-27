@@ -3,7 +3,6 @@ package me.eldodebug.soar.management.color;
 import java.awt.Color;
 import java.util.ArrayList;
 
-import me.eldodebug.soar.integration.dango.DangoThemeBridge;
 import me.eldodebug.soar.management.color.palette.ColorPalette;
 
 public class ColorManager {
@@ -67,7 +66,6 @@ public class ColorManager {
 
 	public void setCurrentColor(AccentColor currentColor) {
 		this.currentColor = currentColor;
-		DangoThemeBridge.apply();
 	}
 
 	public AccentColor getColorByName(String name) {
@@ -87,7 +85,6 @@ public class ColorManager {
 
 	public void setTheme(Theme theme) {
 		this.theme = theme;
-		DangoThemeBridge.apply();
 	}
 
 	public ColorPalette getPalette() {

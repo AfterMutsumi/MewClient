@@ -5,7 +5,7 @@ import org.apache.logging.log4j.Logger;
 
 public class SoarLogger {
 	
-    public static final Logger logger = LogManager.getLogger("Soar Client");
+    public static final Logger logger = LogManager.getLogger("Mew Client");
     
     public static void info(String message) {
     	logger.info("[SC/INFO] " + message);

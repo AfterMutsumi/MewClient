@@ -1,6 +1,6 @@
-# SoarClient-Custom
+# Mew Client（1.8.9）
 
-面向 Minecraft 1.8.9 的客户端，[Soar-Client/Legacy-SoarClient](https://github.com/Soar-Client/Legacy-SoarClient) 的个人维护衍生版。
+面向 Minecraft 1.8.9 的客户端（原名 SoarClient-Custom），[Soar-Client/Legacy-SoarClient](https://github.com/Soar-Client/Legacy-SoarClient) 的个人维护衍生版。
 非官方发布，与上游团队无关；上游版权归 EldoDebug 与 Soar Client 全体贡献者。
 
 - 许可：GNU LGPL v3（沿用上游，见 [LICENSE](LICENSE)）
@@ -84,5 +84,5 @@ gradlew.bat build --offline
 
 第三方库、字体、音效的来源与许可见 [NOTICE.md](NOTICE.md)，全文在 [licenses/](licenses/)。
 
-主菜单左下角标注 `SoarClient-Custom v<版本> · MiSans font © Xiaomi`，
+主菜单左下角标注 `Mew Client v<版本> · MiSans font © Xiaomi`，
 以满足小米《MiSans 字体知识产权许可协议》的署名要求。

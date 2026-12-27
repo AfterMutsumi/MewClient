@@ -13,11 +13,14 @@ import me.eldodebug.soar.management.mods.settings.impl.ComboSetting;
 import me.eldodebug.soar.management.mods.settings.impl.combo.Option;
 import me.eldodebug.soar.management.nanovg.NanoVGManager;
 import me.eldodebug.soar.management.nanovg.font.Font;
+import me.eldodebug.soar.utils.render.blur.HudBackdropBlur;
 import me.eldodebug.soar.utils.ColorUtils;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.util.ResourceLocation;
 
-public class HUDMod extends Mod {
+public class HUDMod extends Mod implements HudLayerProvider {
+
+	private int hudLayer = 100;
 
 	private int x, y, draggingX, draggingY, width, height;
 	private float scale;
@@ -66,6 +69,16 @@ public class HUDMod extends Mod {
 	private int lastRightGap = Integer.MIN_VALUE;
 	private int lastBottomGap = Integer.MIN_VALUE;
 	
+	@Override
+	public int getHudLayer() {
+		return hudLayer;
+	}
+
+	@Override
+	public void setHudLayer(int layer) {
+		this.hudLayer = layer;
+	}
+
 	public HUDMod(TranslateText nameTranslate, TranslateText descriptionText) {
 		super(nameTranslate, descriptionText, ModCategory.HUD);
 		
@@ -241,6 +254,10 @@ public class HUDMod extends Mod {
 			nvg.drawGradientOutlineRoundedRect(x - 1, y - 1, lastWidth + 2, lastHeight + 2, radius + 1, 1.5F, currentColor.getColor1(), currentColor.getColor2());
 		}
 		
+		if(isVanilla) {
+			HudBackdropBlur.request(x, y, lastWidth, lastHeight, radius);
+		}
+
 		if(isVanilla || isVanillaGlow || isOutline || isOutlineGlow) {
 			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, radius, new Color(0, 0, 0, 100));
 		}else if(isNormal || isGlow) {

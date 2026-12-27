@@ -18,6 +18,10 @@ import net.minecraft.client.renderer.GlStateManager;
 
 public class ScreenAnimation {
 
+	private static boolean offscreenRendering;
+
+	public static boolean isOffscreenRendering() { return offscreenRendering; }
+
 	private Minecraft mc = Minecraft.getMinecraft();
 	
 	private int fbWidth, fbHeight;
@@ -64,7 +68,12 @@ public class ScreenAnimation {
 
 		GL11.glClearColor(floaty.get(0), floaty.get(1), floaty.get(2), floaty.get(3));
 		
-		nvg.setupAndDraw(task);
+		offscreenRendering = true;
+		try {
+			nvg.setupAndDraw(task);
+		} finally {
+			offscreenRendering = false;
+		}
 		
 		if(glRender != null) {
 			glRender.run();

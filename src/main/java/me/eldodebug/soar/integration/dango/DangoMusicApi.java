@@ -47,6 +47,7 @@ public final class DangoMusicApi {
     private static Method playQueue;
     private static Method coverUpload;
     private static Method coverTrack;
+    private static Method coverPlaylist;
     private static Method trackName;
     private static Method trackArtists;
     private static Method trackDuration;
@@ -129,6 +130,9 @@ public final class DangoMusicApi {
             coverCache = coverClass.getField("INSTANCE").get(null);
             coverUpload = coverClass.getMethod("upload");
             coverTrack = trackClass == null ? null : coverClass.getMethod("track", trackClass);
+            try {
+                coverPlaylist = coverClass.getMethod("playlist", Class.forName("me.sorihiko.dango.music.NeteasePlaylist", true, loader));
+            } catch (Throwable t) { coverPlaylist = null; }
         } catch (Throwable t) {
             SoarLogger.warn("[dango] 封面绑定失败: " + t);
         }
@@ -805,6 +809,21 @@ public final class DangoMusicApi {
         }
     }
 
+    /** 歌单封面（与歌曲封面同一套动态纹理缓存）；未加载好返回 null。 */
+    public static ResourceLocation coverOfPlaylist(Object playlist) {
+        resolve();
+        if (playlist == null || coverCache == null || coverPlaylist == null) return null;
+        try {
+            coverUpload.invoke(coverCache);
+            Object texture = coverPlaylist.invoke(coverCache, playlist);
+            if (texture == null) return null;
+            Method locationGetter = textureLocationOf(texture);
+            if (locationGetter == null) return null;
+            Object location = locationGetter.invoke(texture);
+            return location instanceof ResourceLocation ? (ResourceLocation) location : null;
+        } catch (Throwable t) { return null; }
+    }
+
     /** 让封面 worker 的产物进 GL；不调用 {@link #coverOf} 时也要在每帧调一次。 */
     public static void uploadCovers() {
         resolve();
@@ -824,7 +843,69 @@ public final class DangoMusicApi {
      * 否则屏幕上会出现两套胶囊。这里只在用户从未动过该开关时生效——判断依据是
      * Dango 自己的配置文件，Soar 不改用户的既有选择。</p>
      */
-    public static boolean setModuleEnabled(String simpleName, boolean enabled) {
+    
+    // ---- 网易云扫码登录（复用 DangoMusic NeteaseLogin）----
+    private static Object qrLogin;
+    private static Method qrStart, qrCancel, qrState, qrImage, qrVersion;
+    private static boolean qrBound;
+
+    private static boolean bindQrLogin() {
+        if (qrBound) return qrLogin != null;
+        qrBound = true;
+        try {
+            ClassLoader loader = DangoMusicApi.class.getClassLoader();
+            Class<?> c = Class.forName("me.sorihiko.dango.music.NeteaseLogin", true, loader);
+            qrLogin = c.getField("INSTANCE").get(null);
+            qrStart = c.getMethod("start");
+            qrCancel = c.getMethod("cancel");
+            qrState = c.getMethod("getState");
+            qrImage = c.getMethod("getQrImage");
+            qrVersion = c.getMethod("getQrVersion");
+            SoarLogger.info("[dango] QR login API bound");
+        } catch (Throwable t) {
+            SoarLogger.warn("[dango] QR login bind failed: " + t);
+            qrLogin = null;
+        }
+        return qrLogin != null;
+    }
+
+    public static boolean isQrLoginAvailable() { return bindQrLogin(); }
+
+    public static void startQrLogin() {
+        if (!bindQrLogin()) return;
+        try { qrStart.invoke(qrLogin); } catch (Throwable t) { SoarLogger.warn("[dango] QR start failed: " + t); }
+    }
+
+    public static void cancelQrLogin() {
+        if (!bindQrLogin()) return;
+        try { qrCancel.invoke(qrLogin); } catch (Throwable ignored) {}
+    }
+
+    public static String qrLoginState() {
+        if (!bindQrLogin()) return "ERROR";
+        try {
+            Object s = qrState.invoke(qrLogin);
+            return s == null ? "IDLE" : String.valueOf(s);
+        } catch (Throwable t) { return "ERROR"; }
+    }
+
+    public static java.awt.image.BufferedImage qrLoginImage() {
+        if (!bindQrLogin()) return null;
+        try {
+            Object img = qrImage.invoke(qrLogin);
+            return img instanceof java.awt.image.BufferedImage ? (java.awt.image.BufferedImage) img : null;
+        } catch (Throwable t) { return null; }
+    }
+
+    public static int qrLoginVersion() {
+        if (!bindQrLogin()) return -1;
+        try {
+            Object v = qrVersion.invoke(qrLogin);
+            return v instanceof Number ? ((Number) v).intValue() : -1;
+        } catch (Throwable t) { return -1; }
+    }
+
+public static boolean setModuleEnabled(String simpleName, boolean enabled) {
         resolve();
         if (!bindModules() || modulesGetModules == null || moduleSetEnabled == null) {
             return false;
@@ -858,4 +939,61 @@ public final class DangoMusicApi {
         }
         return false;
     }
+    // ---- DangoMusic 扩展：随机播放 / 一起听 ----
+    private static Object extraPlayer, listenParty;
+    private static Method getShuffleM, setShuffleM, partyCreate, partyJoin, partyLeave, partyResync, partyGetRole, partyGetCode, partyGetStatus, partyGetBusy, partyGetMembers, partyGetHost;
+    private static boolean extraBound;
+
+    private static void bindExtra() {
+        if (extraBound) return;
+        extraBound = true;
+        try {
+            ClassLoader l = DangoMusicApi.class.getClassLoader();
+            Class<?> pc = Class.forName("me.sorihiko.dango.music.MusicPlayer", true, l);
+            extraPlayer = pc.getField("INSTANCE").get(null);
+            getShuffleM = pc.getMethod("getShuffle");
+            setShuffleM = pc.getMethod("setShuffle", boolean.class);
+        } catch (Throwable t) { extraPlayer = null; }
+        try {
+            ClassLoader l = DangoMusicApi.class.getClassLoader();
+            Class<?> pc = Class.forName("me.sorihiko.dango.party.ListenParty", true, l);
+            listenParty = pc.getField("INSTANCE").get(null);
+            partyCreate = pc.getMethod("create");
+            partyJoin = pc.getMethod("join", String.class);
+            partyLeave = pc.getMethod("leave");
+            partyResync = pc.getMethod("resync");
+            partyGetRole = pc.getMethod("getRole");
+            partyGetCode = pc.getMethod("getCode");
+            partyGetStatus = pc.getMethod("getStatus");
+            partyGetBusy = pc.getMethod("getBusy");
+            partyGetMembers = pc.getMethod("getMembers");
+            partyGetHost = pc.getMethod("getHostName");
+        } catch (Throwable t) { listenParty = null; }
+    }
+
+    public static boolean isShuffle() {
+        bindExtra();
+        if (extraPlayer == null) return false;
+        try { return Boolean.TRUE.equals(getShuffleM.invoke(extraPlayer)); } catch (Throwable t) { return false; }
+    }
+
+    public static void setShuffle(boolean on) {
+        bindExtra();
+        if (extraPlayer == null) return;
+        try { setShuffleM.invoke(extraPlayer, on); } catch (Throwable ignored) {}
+    }
+
+    public static boolean isPartyAvailable() { bindExtra(); return listenParty != null; }
+    public static boolean isPartyBusy() { try { return listenParty != null && Boolean.TRUE.equals(partyGetBusy.invoke(listenParty)); } catch (Throwable t) { return false; } }
+    public static String partyRole() { try { Object o = listenParty == null ? null : partyGetRole.invoke(listenParty); return o == null ? "NONE" : String.valueOf(o); } catch (Throwable t) { return "NONE"; } }
+    public static String partyCode() { try { Object o = listenParty == null ? null : partyGetCode.invoke(listenParty); return o == null ? "" : String.valueOf(o); } catch (Throwable t) { return ""; } }
+    public static String partyStatus() { try { Object o = listenParty == null ? null : partyGetStatus.invoke(listenParty); return o == null ? "" : String.valueOf(o); } catch (Throwable t) { return ""; } }
+    public static String partyHost() { try { Object o = listenParty == null ? null : partyGetHost.invoke(listenParty); return o == null ? "" : String.valueOf(o); } catch (Throwable t) { return ""; } }
+    public static int partyMemberCount() { try { Object o = listenParty == null ? null : partyGetMembers.invoke(listenParty); return o instanceof java.util.List ? ((java.util.List<?>) o).size() : 0; } catch (Throwable t) { return 0; } }
+    public static void partyCreate() { bindExtra(); try { if (partyCreate != null) partyCreate.invoke(listenParty); } catch (Throwable ignored) {} }
+    public static void partyJoin(String code) { bindExtra(); try { if (partyJoin != null) partyJoin.invoke(listenParty, code); } catch (Throwable ignored) {} }
+    public static void partyLeave() { bindExtra(); try { if (partyLeave != null) partyLeave.invoke(listenParty); } catch (Throwable ignored) {} }
+    public static void partyResync() { bindExtra(); try { if (partyResync != null) partyResync.invoke(listenParty); } catch (Throwable ignored) {} }
+
+
 }

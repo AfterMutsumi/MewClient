@@ -1,8 +1,14 @@
 package me.eldodebug.soar.management.event;
 
 import java.lang.reflect.InvocationTargetException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
 
 import me.eldodebug.soar.Soar;
+import me.eldodebug.soar.management.event.impl.EventRender2D;
+import me.eldodebug.soar.management.mods.HudLayerProvider;
 
 public abstract class Event {
 
@@ -29,7 +35,19 @@ public abstract class Event {
 		ArrayHelper<Data> dataList = eventManager.get(event.getClass());
 		
 		if (dataList != null) {
-			for (Data data : dataList) {
+			List<Data> callList = new ArrayList<Data>();
+			for (Data d : dataList) callList.add(d);
+			if (event instanceof EventRender2D) {
+				Collections.sort(callList, new Comparator<Data>() {
+					@Override
+					public int compare(Data a, Data b) {
+						int p = Byte.compare(a.priority, b.priority);
+						if (p != 0) return p;
+						return Integer.compare(layerOf(a.source), layerOf(b.source));
+					}
+				});
+			}
+			for (Data data : callList) {
 				try {
 					data.target.invoke(data.source, event);
 				} catch (IllegalAccessException e) {
@@ -39,5 +57,9 @@ public abstract class Event {
 				}
 			}
 		}
+	}
+
+	private static int layerOf(Object source) {
+		return source instanceof HudLayerProvider ? ((HudLayerProvider) source).getHudLayer() : Integer.MIN_VALUE;
 	}
 }

@@ -57,9 +57,9 @@ public class NametagsMod extends Mod {
 	private static final float MAX_PIXEL_SCALE = 12.0F;
 	// 老显卡对纹理边长很挑，超过这个值可能创建失败；超了就等比降密度，而不是硬截断导致破框。
 	private static final int MAX_TEXTURE_DIM = 2048;
-	// 缩放项自身的上下限，用来钳制存档里带过来的历史值（旧版本区间是 0.5~2.0）
+	// 缩放项上下限：最小值 1.0 是合适大小，上限收到 2.0（旧区间 1.0~6.0 过大）
 	private static final float MIN_SCALE = 1.0F;
-	private static final float MAX_SCALE = 6.0F;
+	private static final float MAX_SCALE = 2.0F;
 	// 性能：遮挡射线不必每帧每人都做
 	private static final long OCCLUSION_INTERVAL = 120L;
 
@@ -77,7 +77,7 @@ public class NametagsMod extends Mod {
 	// 区间 1.0-6.0、默认 1.0，与"目标信息"的缩放手感对齐：
 	// 原来 0.5-2.0 的毛病是上限太低（拉满只是 1.08 格高），下限又把滑块手柄挤在最左端，
 	// 现在下限收到 1.0（保住默认观感），上限放到 6.0，滑块整段行程都有可见变化。
-	private NumberSetting scaleSetting = new NumberSetting(TranslateText.NAMETAGS_SCALE, this, 1.0D, 1.0D, 6.0D, false);
+	private NumberSetting scaleSetting = new NumberSetting(TranslateText.NAMETAGS_SCALE, this, 1.0D, 1.0D, 2.0D, false);
 	private BooleanSetting healthSetting = new BooleanSetting(TranslateText.NAMETAGS_HEALTH, this, true);
 	private BooleanSetting distanceSetting = new BooleanSetting(TranslateText.NAMETAGS_DISTANCE, this, true);
 	private BooleanSetting pingSetting = new BooleanSetting(TranslateText.NAMETAGS_PING, this, true);
@@ -126,6 +126,10 @@ public class NametagsMod extends Mod {
 		// 存档里可能还留着旧版本（0.5~2.0）的数值，这里按新区间重新钳一次，
 		// 否则老配置会得到 0.5 倍这种比默认还小的标签。
 		float scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, scaleSetting.getValueFloat()));
+		if(scaleSetting.getValue() > MAX_SCALE) {
+			// 旧配置里可能存着 3.0~6.0，进游戏时钳回新上限，避免滑块显示越界
+			scaleSetting.setValue(MAX_SCALE);
+		}
 		// 密度按档位量化且每帧只算一次：同一帧内所有人的标签共用同一档，
 		// 拖动滑块时纹理尺寸也只在跨档时重建，不会每 1% 就删建一次 FBO。
 		float pixelRatio = this.getPixelRatio(scale);
@@ -137,6 +141,15 @@ public class NametagsMod extends Mod {
 			}
 
 			if (player == mc.thePlayer && !ownNameSetting.isToggled()) {
+				continue;
+			}
+
+			// 隐身玩家不应显示任何名称标签：这是正常客户端可见信息，不是透视外挂。
+			if (player.isInvisible() || player.isInvisibleToPlayer(mc.thePlayer)) {
+				Tag hidden = this.tags.remove(player);
+				if (hidden != null) {
+					this.deleteFramebuffer(hidden);
+				}
 				continue;
 			}
 
@@ -246,7 +259,9 @@ public class NametagsMod extends Mod {
 
 		GlStateManager.resetColor();
 		GlStateManager.color(1.0F, 1.0F, 1.0F, tag.renderAlpha / tag.bakedAlpha);
-		GlStateManager.bindTexture(tag.framebuffer.texture());
+		// NanoVG 离屏重绘会直接用 raw GL 绑自己的图集，GlStateManager 的纹理缓存会和实际绑定脱节；
+		// 这里强制 raw 绑定标签纹理，结束时再把实际绑定与缓存一起归零同步。
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, tag.framebuffer.texture());
 
 		GlStateManager.translate(x - renderManager.viewerPosX, y - renderManager.viewerPosY, z - renderManager.viewerPosZ);
 		GlStateManager.rotate(-renderManager.playerViewY, 0.0F, 1.0F, 0.0F);
@@ -269,6 +284,8 @@ public class NametagsMod extends Mod {
 		GlStateManager.enableLighting();
 		GlStateManager.disableBlend();
 		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+		GlStateManager.bindTexture(0);
 		GlStateManager.popMatrix();
 	}
 
@@ -337,6 +354,13 @@ public class NametagsMod extends Mod {
 
 		mc.getFramebuffer().bindFramebuffer(true);
 		GL11.glViewport(0, 0, mc.displayWidth, mc.displayHeight);
+		// NanoVG 离屏渲染改过 raw GL 状态；重新同步纹理绑定、颜色和混合缓存，避免后续 HUD 采样错纹理（血条/饱食度发白）。
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+		GlStateManager.bindTexture(0);
+		GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+		GlStateManager.resetColor();
+		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+		GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
 
 		tag.signature = signature;
 

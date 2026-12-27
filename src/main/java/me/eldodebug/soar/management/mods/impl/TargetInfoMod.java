@@ -441,6 +441,8 @@ public class TargetInfoMod extends HUDMod {
 		GlStateManager.enableTexture2D();
 		GlStateManager.resetColor();
 		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+		GlStateManager.bindTexture(0);
 		GlStateManager.popMatrix();
 	}
 
@@ -743,7 +745,7 @@ public class TargetInfoMod extends HUDMod {
 		GlStateManager.enableTexture2D();
 		GlStateManager.resetColor();
 		GlStateManager.color(1.0F, 1.0F, 1.0F, entry.renderAlpha / entry.bakedAlpha);
-		GlStateManager.bindTexture(entry.framebuffer.texture());
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, entry.framebuffer.texture());
 
 		GlStateManager.translate(entityX - renderManager.viewerPosX + cameraRightX * offset,
 				entityY + entity.height * 0.52D - renderManager.viewerPosY,
@@ -858,6 +860,13 @@ public class TargetInfoMod extends HUDMod {
 
 			mc.getFramebuffer().bindFramebuffer(true);
 			GL11.glViewport(0, 0, mc.displayWidth, mc.displayHeight);
+			// 与名称标签一致：NanoVG 离屏绘制后把实际纹理绑定和 GlStateManager 缓存重新对齐。
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+			GlStateManager.bindTexture(0);
+			GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+			GlStateManager.resetColor();
+			GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+			GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
 		}
 
 		return drawn;

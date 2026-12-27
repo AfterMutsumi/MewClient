@@ -17,7 +17,7 @@ import me.eldodebug.soar.management.nanovg.font.Fonts;
 import me.eldodebug.soar.management.nanovg.font.Icon;
 import me.eldodebug.soar.utils.animation.normal.Animation;
 import me.eldodebug.soar.utils.animation.normal.Direction;
-import me.eldodebug.soar.utils.animation.normal.other.SmoothStepAnimation;
+import me.eldodebug.soar.utils.animation.normal.other.EaseOutCubicAnimation;
 import me.eldodebug.soar.utils.mouse.MouseUtils;
 
 public class SettingCategory extends Category {
@@ -41,7 +41,7 @@ public class SettingCategory extends Category {
 
 	@Override
 	public void initGui() {
-		sceneAnimation = new SmoothStepAnimation(240, 1.0);
+		sceneAnimation = new EaseOutCubicAnimation(600, 1.0);
 		sceneAnimation.setValue(1.0);
 
 		for(SettingScene scene : scenes) {
@@ -52,7 +52,7 @@ public class SettingCategory extends Category {
 	@Override
 	public void initCategory() {
 		// 滚动位置由 GuiModMenu 按分类记忆并恢复
-		sceneAnimation = new SmoothStepAnimation(240, 1.0);
+		sceneAnimation = new EaseOutCubicAnimation(600, 1.0);
 		sceneAnimation.setValue(1.0);
 		currentScene = null;
 		setCanClose(true);

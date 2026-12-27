@@ -1,4 +1,4 @@
-# SoarClient-Custom
+# Mew Client (1.8.9)
 
 A Minecraft 1.8.9 client — a personally maintained fork of
 [Soar-Client/Legacy-SoarClient](https://github.com/Soar-Client/Legacy-SoarClient).
@@ -95,5 +95,5 @@ release asset.
 
 Third-party libraries, fonts and sounds are listed in [NOTICE.md](NOTICE.md), full texts in [licenses/](licenses/).
 
-The main menu footer shows `SoarClient-Custom v<version> · MiSans font © Xiaomi` to satisfy the
+The main menu footer shows `Mew Client v<version> · MiSans font © Xiaomi` to satisfy the
 attribution requirement of Xiaomi's MiSans font license.

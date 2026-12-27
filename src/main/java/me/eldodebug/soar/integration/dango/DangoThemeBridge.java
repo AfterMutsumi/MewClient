@@ -46,7 +46,7 @@ public class DangoThemeBridge {
 
     private static Constructor<?> vec2Ctor;
 
-    private static Class<?> uiKtClass;
+    private static Class<?> accentClass;
 
     /** 由 {@code DangoBridge.init()} 与每次开屏前调用；重复调用只是重新对齐当前主题。 */
     public static void apply() {
@@ -85,9 +85,10 @@ public class DangoThemeBridge {
         colorCtor = colorClass.getConstructor(float.class, float.class, float.class, float.class);
 
         glassClass = Class.forName("me.sorihiko.dango.ui.GlassStyle");
+        // v1.8.0 GlassStyle 新增第 12 个参数 sampleInset（默认 0.0F）
         glassCtor = glassClass.getConstructor(float.class, colorClass, float.class, float.class,
                 float.class, float.class, float.class, float.class, float.class,
-                Class.forName("me.sorihiko.dango.ui.ShadowStyle"), colorClass);
+                Class.forName("me.sorihiko.dango.ui.ShadowStyle"), colorClass, float.class);
 
         shadowClass = Class.forName("me.sorihiko.dango.ui.ShadowStyle");
         vec2Class = Class.forName("me.sorihiko.dango.ui.Vec2");
@@ -95,9 +96,10 @@ public class DangoThemeBridge {
         shadowCtor = shadowClass.getConstructor(colorClass, float.class, vec2Class, boolean.class);
 
         try {
-            uiKtClass = Class.forName("me.sorihiko.dango.musicui.UiKt");
-        } catch (Throwable ignored) {
-            uiKtClass = null;
+            accentClass = Class.forName("me.sorihiko.dango.musicui.Accent");
+        } catch (Throwable t) {
+            // 不再静默忽略：强调色类解析失败要显式报错
+            throw new IllegalStateException("Accent 类解析失败", t);
         }
     }
 
@@ -118,8 +120,14 @@ public class DangoThemeBridge {
 
         setField("CARD", color(onSurface, 0.05F));
         setField("CARD_HOVER", color(onSurface, 0.09F));
-        setField("HAIRLINE", color(onSurface, 0.10F));
         setField("SEPARATOR", color(onSurface, 0.08F));
+
+        // v1.8.0 新增的面板色（设置、播放页等新界面使用）
+        setField("PANEL_WINDOW", color(ModMenuTheme.surface(), 1.0F));
+        setField("PANEL_RAISED", color(ModMenuTheme.surfaceContainerHigh(), 1.0F));
+        setField("PANEL_BORDER", color(ModMenuTheme.outlineVariant(), 1.0F));
+        setField("PANEL_SELECTION", color(ModMenuTheme.primaryContainer(), 1.0F));
+        setField("PANEL_SELECTION_BORDER", color(ModMenuTheme.primary(), 1.0F));
 
         setField("ICON_DISABLED", color(ModMenuTheme.outline(), 1.0F));
 
@@ -156,6 +164,14 @@ public class DangoThemeBridge {
         setField("GLASS_SELECTION", glass(10.0F, color(ModMenuTheme.primary(), 0.70F), 0.98F, 1.06F,
                 0.46F, 5.0F, 8.0F, 0.05F, 0.30F, selectionShadow,
                 color(ModMenuTheme.mix(ModMenuTheme.primary(), ModMenuTheme.surface(), 0.72F), 0.96F)));
+
+        // v1.8.0 新面板的阴影也改用 Soar 主题色
+        Object panelShadow = shadowCtor.newInstance(color(ModMenuTheme.onSurfaceVariant(), 0.28F),
+                Float.valueOf(20.0F), vec2(0.0F, -4.0F), Boolean.FALSE);
+        setField("PANEL_SHADOW", panelShadow);
+        Object dialogShadow = shadowCtor.newInstance(color(ModMenuTheme.onSurfaceVariant(), 0.34F),
+                Float.valueOf(36.0F), vec2(0.0F, -10.0F), Boolean.FALSE);
+        setField("DIALOG_SHADOW", dialogShadow);
     }
 
     /**
@@ -163,12 +179,17 @@ public class DangoThemeBridge {
      * 不走 Theme，单独换掉。它同样是 static final 对象字段，可以反射改。
      */
     private static void applyAccent() throws Exception {
-
-        if (uiKtClass == null) {
-            return;
-        }
-
-        setStaticField(uiKtClass, "RED", color(ModMenuTheme.primary(), 1.0F));
+        // v1.8.0 起 UiKt.RED 是计算属性（读取 Accent.color），不再是 static final 字段。
+        // 直接写入 Accent 的强调色与渐变第二色，确保滑块、开关、输入框描边使用 Soar 主题色。
+        Object accent = accentClass.getField("INSTANCE").get(null);
+        Object primary = color(ModMenuTheme.primary(), 1.0F);
+        Object second = color(ModMenuTheme.primaryContainer(), 1.0F);
+        setStaticField(accentClass, "DEFAULT", primary);
+        setStaticField(accentClass, "color", primary);
+        setStaticField(accentClass, "second", second);
+        setStaticField(accentClass, "target", primary);
+        setStaticField(accentClass, "target2", second);
+        SoarLogger.info("[dango] Accent 已注入 Soar 主题色: " + accent);
     }
 
     private static Object read(String name) throws Exception {
@@ -193,7 +214,7 @@ public class DangoThemeBridge {
 
         return glassCtor.newInstance(Float.valueOf(radius), tint, Float.valueOf(maxLuma),
                 Float.valueOf(saturation), Float.valueOf(frost), Float.valueOf(refraction),
-                Float.valueOf(bevel), Float.valueOf(dispersion), Float.valueOf(highlight), shadow, fallback);
+                Float.valueOf(bevel), Float.valueOf(dispersion), Float.valueOf(highlight), shadow, fallback, Float.valueOf(0.0F));
     }
 
     private static Object vec2(float x, float y) throws Exception {

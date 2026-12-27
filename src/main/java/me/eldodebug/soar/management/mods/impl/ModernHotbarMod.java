@@ -16,6 +16,7 @@ import me.eldodebug.soar.management.mods.settings.impl.BooleanSetting;
 import me.eldodebug.soar.management.mods.settings.impl.ComboSetting;
 import me.eldodebug.soar.management.mods.settings.impl.combo.Option;
 import me.eldodebug.soar.management.nanovg.NanoVGManager;
+import me.eldodebug.soar.management.nanovg.font.Fonts;
 import me.eldodebug.soar.utils.ColorUtils;
 import me.eldodebug.soar.utils.animation.simple.SimpleAnimation;
 import net.minecraft.client.gui.ScaledResolution;
@@ -28,6 +29,7 @@ import net.minecraft.item.ItemStack;
 public class ModernHotbarMod extends HUDMod {
 
 	private SimpleAnimation animation = new SimpleAnimation(0.0F);
+	private SimpleAnimation expAnimation = new SimpleAnimation(0.0F);
 	
 	private float barX, barY, barWidth, barHeight, selX;
 	
@@ -68,7 +70,11 @@ public class ModernHotbarMod extends HUDMod {
                 	l = l + 4;
                 }
                 
-                renderHotBarItem(j, k, l - 4, event.getPartialTicks(), entityplayer);
+int itemY = l - 4;
+                if(!option.getTranslate().equals(TranslateText.CHILL)) {
+                	itemY += 3; // 热键栏整体下移了 3px，物品渲染同步下移保持居中
+                }
+                           renderHotBarItem(j, k, itemY, event.getPartialTicks(), entityplayer);
             }
 
             RenderHelper.disableStandardItemLighting();
@@ -114,7 +120,7 @@ public class ModernHotbarMod extends HUDMod {
         	if(!option.getTranslate().equals(TranslateText.CHILL)) {
     			
     			barX = sr.getScaledWidth() / 2.0F - 91;
-    			barY = sr.getScaledHeight() - 26;
+    			barY = sr.getScaledHeight() - 23;
     			barWidth = 91 * 2;
     			barHeight = 22;
     			
@@ -149,16 +155,57 @@ public class ModernHotbarMod extends HUDMod {
 
         	if(!option.getTranslate().equals(TranslateText.CHILL)) {
     			if(option.getTranslate().equals(TranslateText.SOAR)) {
-    				nvg.drawRoundedRect(selX + 1, sr.getScaledHeight() - 22 - 4, 22, 22, 6, new Color(255, 255, 255, 140));
+    				nvg.drawRoundedRect(selX + 1, sr.getScaledHeight() - 23, 22, 22, 6, new Color(255, 255, 255, 140));
         		}else {
-        			nvg.drawRoundedRect(selX + 1, sr.getScaledHeight() - 22 - 4, 22, 22, 6, new Color(0, 0, 0, 100));
+        			nvg.drawRoundedRect(selX + 1, sr.getScaledHeight() - 23, 22, 22, 6, new Color(0, 0, 0, 100));
         		}
     		}else {
     			nvg.drawRect(selX + 1, sr.getScaledHeight() - 22, 22, 22, new Color(230, 230, 230, 180));
-    		}
-        }
+			}
+			drawExperienceBar(nvg, sr, option, currentColor, entityplayer);
+		}
 	}
-	
+
+	/** 经验显示：紧贴 hotbar 上方的一条细进度线 + 居中等级数字，像原版经验条一样自然融入。 */
+	private void drawExperienceBar(NanoVGManager nvg, ScaledResolution sr, Option option, AccentColor currentColor, EntityPlayer player) {
+		boolean chill = option.getTranslate().equals(TranslateText.CHILL);
+		boolean soar = option.getTranslate().equals(TranslateText.SOAR);
+		float target = Math.max(0.0F, Math.min(1.0F, player.experience));
+		expAnimation.setAnimation(target * 100.0F, 18);
+		float progress = Math.max(0.0F, Math.min(1.0F, expAnimation.getValue() / 100.0F));
+		float screenW = sr.getScaledWidth();
+		float screenH = sr.getScaledHeight();
+		float hotbarTop = chill ? screenH - 22.0F : barY;
+		float lineW = chill ? 164.0F : barWidth - 16.0F;
+		float lineX = screenW / 2.0F - lineW / 2.0F;
+		float lineY = chill ? hotbarTop + 2.2F : hotbarTop - 4.0F;
+		float lineH = 2.4F;
+		Color lineBg;
+		Color lineFill;
+		Color numberColor = Color.WHITE;
+		Color numberShadow = new Color(0, 0, 0, 150);
+		if(soar) {
+			lineBg = new Color(255, 255, 255, 52);
+			lineFill = new Color(255, 255, 255, 228);
+		} else if(chill) {
+			lineBg = new Color(255, 255, 255, 40);
+			lineFill = new Color(255, 255, 255, 220);
+		} else {
+			lineBg = new Color(10, 12, 16, 150);
+			lineFill = new Color(142, 226, 168, 235);
+		}
+		nvg.drawRoundedRect(lineX, lineY, lineW, lineH, lineH / 2.0F, lineBg);
+		if(progress > 0.001F) {
+			float fillW = Math.max(lineH, lineW * progress);
+			nvg.drawRoundedRect(lineX, lineY, fillW, lineH, lineH / 2.0F, lineFill);
+		}
+		String level = String.valueOf(player.experienceLevel);
+		float levelX = screenW / 2.0F;
+		float levelY = hotbarTop - 8.0F;
+		nvg.drawCenteredTextMid(level, levelX, levelY + 0.7F, numberShadow, 7.2F, Fonts.DEMIBOLD);
+		nvg.drawCenteredTextMid(level, levelX, levelY, numberColor, 7.2F, Fonts.DEMIBOLD);
+	}
+
 	@EventTarget
 	public void onRenderTooltip(EventRenderTooltip event) {
 		event.setCancelled(true);
@@ -166,9 +213,7 @@ public class ModernHotbarMod extends HUDMod {
 	
 	@EventTarget
 	public void onRenderExpBar(EventRenderExpBar event) {
-		
-		Option option = designSetting.getOption();
-		
-		event.setCancelled(!option.getTranslate().equals(TranslateText.CHILL));
+		// 三种 hotbar 都由 drawExperienceBar 自绘经验条，原版经验条不再重复绘制。
+		event.setCancelled(true);
 	}
 }

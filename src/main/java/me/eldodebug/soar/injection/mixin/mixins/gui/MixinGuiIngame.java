@@ -8,11 +8,13 @@ import org.spongepowered.asm.mixin.injection.At.Shift;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.lwjgl.opengl.GL11;
 
 import me.eldodebug.soar.gui.GuiEditHUD;
 import me.eldodebug.soar.gui.modmenu.GuiModMenu;
 import me.eldodebug.soar.injection.interfaces.IMixinGuiIngame;
 import me.eldodebug.soar.management.event.impl.EventRender2D;
+import me.eldodebug.soar.utils.render.blur.HudBackdropBlur;
 import me.eldodebug.soar.management.event.impl.EventRenderCrosshair;
 import me.eldodebug.soar.management.event.impl.EventRenderDamageTint;
 import me.eldodebug.soar.management.event.impl.EventRenderExpBar;
@@ -79,16 +81,27 @@ public abstract class MixinGuiIngame implements IMixinGuiIngame {
         GlStateManager.depthMask(true);
         GlStateManager.enableDepth();
         GlStateManager.enableAlpha();
-        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+        resetHudGlState();
 	}
 	
+	private static void resetHudGlState() {
+		// 直接写 raw GL 白色，避免 GlStateManager 缓存以为已经是白色而跳过；同时关掉世界渲染残留的光照/雾。
+		GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+		GlStateManager.resetColor();
+		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+		GlStateManager.disableLighting();
+		GlStateManager.disableFog();
+	}
+
 	@Inject(method = "renderGameOverlay", at = @At("TAIL"))
     public void postRenderGameOverlay(float partialTicks, CallbackInfo ci) {
 		
+		resetHudGlState();
 		new EventRenderDamageTint(partialTicks).call();
 		
 		if(!(mc.currentScreen instanceof GuiEditHUD)) {
-			new EventRender2D(partialTicks).call();
+			HudBackdropBlur.prepare();
+		new EventRender2D(partialTicks).call();
 			
 			if(!(mc.currentScreen instanceof GuiModMenu)) {
 				new EventRenderNotification().call();

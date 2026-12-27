@@ -714,7 +714,7 @@ public class UiCapture {
         float textX = home.getX() + 24F + 22F + avatarSize + 18F;
         float textY = (home.getY() + 16F) + (heroHeight / 2F) - 38F;
         float pillWidth = Soar.getInstance().getNanoVGManager()
-            .getTextWidth("SoarClient-Custom", 9.5F, Fonts.MEDIUM) + 22F;
+            .getTextWidth("Mew Client", 9.5F, Fonts.MEDIUM) + 22F;
 
         float designX = textX + (pillWidth / 2F);
         float designY = textY + 46F + 11F;

@@ -48,7 +48,7 @@ public enum TranslateText {
 	COMPACT("text.compact"), FOX("text.fox"), SELECT_BACKGROUND("text.selectbackground"), NIGHT("text.night"),
 	DOLPHIN("text.dolphin"), ADD("text.add"), ASYNC_SCREENSHOT("text.asyncscreenshot.name"),
 	ASYNC_SCREENSHOT_DESCRIPTION("text.asyncscreenshot.description"), MESSAGE("text.message"), NOTHING_IS_PLAYING("text.nothingisplaying"),
-	ADD_SONG("text.addsong"), VOLUME("text.volume"), ALL("text.all"), FAVORITE("text.favorite"), FREELOOK("text.freelook.name"),
+	ADD_SONG("text.addsong"), VOLUME("text.volume"), ALL("text.all"), RUNNING("text.running"), FAVORITE("text.favorite"), FREELOOK("text.freelook.name"),
 	FREELOOK_DESCRIPTION("text.freelook.description"), INVERT_YAW("text.invertyaw"), INVERT_PITCH("text.invertpitch"), TOGGLE("text.toggle"), 
 	KEYDOWN("text.keydown"), BLOCK_INFO("text.blockinfo.name"), BLOCK_INFO_DESCRIPTION("text.blockinfo.description"), HYPIXEL("text.hypixel.name"),
 	HYPIXEL_DESCRIPTION("text.hypixel.description"), LEVEL_HEAD("text.levelhead"), AUTO_GG("text.autogg"), AUTO_GG_DELAY("text.autoggdelay"),
@@ -174,7 +174,7 @@ public enum TranslateText {
 	DANGO_PLAYLIST_BACK("text.dango.playlist.back"), DANGO_PLAYLIST_UNNAMED("text.dango.playlist.unnamed"),
 	DANGO_PLAYLIST_SONGS("text.dango.playlist.songs"), DANGO_PLAYLIST_EMPTY("text.dango.playlist.empty"),
 	// 音乐页的分区导航与各页空态（把 Dango 那套界面精简并入本页时新增）
-	DANGO_NAV_LOCAL("text.dango.nav.local"), DANGO_NAV_HOME("text.dango.nav.home"),
+	DANGO_NAV_NOW("text.dango.nav.now"), DANGO_NAV_PARTY("text.dango.nav.party"), DANGO_NAV_LOCAL("text.dango.nav.local"), DANGO_NAV_HOME("text.dango.nav.home"),
 	DANGO_NAV_SEARCH("text.dango.nav.search"), DANGO_NAV_PLAYLIST("text.dango.nav.playlist"),
 	DANGO_NAV_QUEUE("text.dango.nav.queue"),
 	DANGO_HOME_RECOMMEND("text.dango.home.recommend"), DANGO_HOME_CHARTS("text.dango.home.charts"),
@@ -203,7 +203,8 @@ public enum TranslateText {
 	MENU_BLUR_PAUSE("text.menublur.pause"),
 	TOKEN_LOGIN("text.tokenlogin"), TOKEN_LOGIN_NAME("text.tokenlogin.name"), TOKEN_LOGIN_UUID("text.tokenlogin.uuid"),
 	TOKEN_LOGIN_TOKEN("text.tokenlogin.token"), TOKEN_LOGIN_SUBMIT("text.tokenlogin.submit"),
-	PARTICLE_CULL("text.particlecull");
+	PARTICLE_CULL("text.particlecull"),
+	FORCE_MAIN_HAND("text.forcemainhand.name"), FORCE_MAIN_HAND_DESCRIPTION("text.forcemainhand.description");
 	
 	private String key, text, fallback;
 	

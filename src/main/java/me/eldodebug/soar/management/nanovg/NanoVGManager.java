@@ -205,6 +205,16 @@ public class NanoVGManager {
 		NanoVG.nvgFill(nvg);
 	}
 
+	/** 横向渐变矩形（左色到右色），用于两端羽化的分隔线。 */
+	public void drawHorizontalGradientRect(float x, float y, float width, float height, Color colorLeft, Color colorRight) {
+		NVGPaint paint = NVGPaint.create();
+		NanoVG.nvgBeginPath(nvg);
+		NanoVG.nvgRect(nvg, x, y, width, height);
+		NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x, y, x + width, y,
+				getColor(colorLeft), getColor(colorRight), paint));
+		NanoVG.nvgFill(nvg);
+	}
+
 	/**
 	 * 竖直渐变 + 四角独立圆角。用来做「面板顶部渐隐」：只让贴着面板外缘的那个角
 	 * 跟着面板圆角收边，靠内侧的角保持直角，避免在面板内部露出多余的圆角弧。

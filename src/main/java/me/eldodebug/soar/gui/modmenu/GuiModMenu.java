@@ -181,9 +181,8 @@ public class GuiModMenu extends GuiScreen {
 
 		// The music player card is only hidden on the home page; the music
 		// category itself stays in the navigation.
-		categories.add(new MusicCategory(this));
-
-		categories.add(new ProfileCategory(this));
+		// 音乐页已移除：DangoMusic 原生界面负责听歌，不再占用模组菜单分类。
+categories.add(new ProfileCategory(this));
 		categories.add(new CosmeticsCategory(this));
 		categories.add(new ScreenshotCategory(this));
 		categories.add(new SettingCategory(this));
@@ -427,8 +426,10 @@ public class GuiModMenu extends GuiScreen {
 		float frostEnd = (screenY + (headerHeight + HEADER_FROST_DEPTH) * displayScale / guiScale)
 				/ Math.max(1F, blurRes.getScaledHeight());
 
-		BlurUtils.setFrostMask(frostStart, frostEnd, HEADER_FROST_STRENGTH);
-		BlurUtils.setFrostInvert(UiCapture.isFrostInverted());
+				// 整个功能菜单背景走手写 Kawase 均匀磨砂；顶栏的玻璃渐变仍由 header ramp 叠加，
+		// 旧版「上糊下清」深度遮罩只给 MenuBlurMod 白名单里的原版界面用。
+		BlurUtils.setFrostMask(0F, 1F, 0F);
+		BlurUtils.setFrostInvert(false);
 		BlurUtils.drawBlurScreen(blurRadius);
 
 		screenAnimation.wrap(() -> {

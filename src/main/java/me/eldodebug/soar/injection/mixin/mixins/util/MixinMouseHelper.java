@@ -31,4 +31,5 @@ public class MixinMouseHelper {
         	mod.getThread().reset();
     	}
     }
+
 }

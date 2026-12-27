@@ -21,7 +21,7 @@ public class DiscordRPC {
 				
 				RichPresence.Builder builder = new RichPresence.Builder();
 				
-				builder.setState("Playing Soar Client " + Soar.getInstance().getVersion())
+				builder.setState("Playing Mew Client " + Soar.getInstance().getVersion())
 						.setStartTimestamp(OffsetDateTime.now())
 						.setLargeImage("icon");
 				

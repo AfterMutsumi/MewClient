@@ -3,13 +3,18 @@ package me.eldodebug.soar.integration.dango;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.HashMap;
 
 import me.eldodebug.soar.Soar;
 import me.eldodebug.soar.logger.SoarLogger;
 import me.eldodebug.soar.management.event.EventTarget;
+import me.eldodebug.soar.management.event.impl.EventRender2D;
 import me.eldodebug.soar.management.event.impl.EventRender3D;
+import me.eldodebug.soar.utils.render.blur.KawaseBlur;
 import me.eldodebug.soar.management.event.impl.EventTick;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.client.gui.GuiScreen;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
@@ -35,7 +40,28 @@ import org.lwjgl.opengl.GL11;
  * 成员名编译，直接 import 会让构建链必须多挂一份只给 javac 看的 dango jar。反射把这份
  * 依赖推迟到运行期：类不在时只打一条日志，客户端照常启动。</p>
  */
-public class DangoBridge {
+public class DangoBridge implements me.eldodebug.soar.management.mods.HudLayerProvider {
+
+	/** 驾驶舱歌词的绘制层级：默认高于玩家 HUD，可在 HUD 编辑界面上下调整并随 Profile 保存。 */
+	private static int cockpitLyricsLayer = 50;
+
+	public static int getCockpitLyricsLayer() {
+		return cockpitLyricsLayer;
+	}
+
+	public static void setCockpitLyricsLayer(int layer) {
+		cockpitLyricsLayer = layer;
+	}
+
+	@Override
+	public int getHudLayer() {
+		return cockpitLyricsLayer;
+	}
+
+	@Override
+	public void setHudLayer(int layer) {
+		cockpitLyricsLayer = layer;
+	}
 
     private static boolean initialized;
 
@@ -67,7 +93,29 @@ public class DangoBridge {
 
     private static Object tickEventInstance;
 
-    private static Constructor<?> worldRenderEndCtor;
+    private static Object worldRenderEndInstance;
+    private static Object hudRenderEventInstance;
+    private static Object danceInstance;
+    private static Method dancePose;
+    private static EntityLivingBase dancingEntity;
+    private static float danceSpin;
+    private static boolean hudFailureLogged;
+    private static Object cockpitModule;
+    private static Object cockpitValueObj;
+    private static Object cockpitSideValueObj;
+    private static Object cockpitTranslationValueObj;
+    private static Method cockpitGetMethod;
+    private static Method cockpitSideGetMethod;
+    private static Method cockpitTranslationGetMethod;
+    private static Method cockpitEnabledGetMethod;
+    private static Field cockpitSideShownField;
+    private static Field cockpitSideObjectField;
+    private static Field sideLyricsLastField;
+    private static boolean cockpitBound;
+    private static boolean cockpitBackdropFailed;
+    private static float[] cockpitRowDim;
+    private static java.nio.ByteBuffer cockpitSampleBuf;
+    private static boolean danceFailureLogged;
 
     private static Object legacyGlInstance;
 
@@ -103,14 +151,17 @@ public class DangoBridge {
             SoarLogger.info("[dango] DangoMusic started");
         } catch (Throwable t) {
             available = false;
-            SoarLogger.error("[dango] DangoMusic start 失败: " + t);
+            Throwable cause = unwrapReflection(t);
+            SoarLogger.error("[dango] DangoMusic start 失败: " + cause);
+            java.io.StringWriter sw = new java.io.StringWriter();
+            cause.printStackTrace(new java.io.PrintWriter(sw));
+            SoarLogger.error("[dango] start stack:\n" + sw.toString());
             return;
         }
 
         available = true;
 
-        // 把 Dango 的深色玻璃色板换成 Soar 的色板（反射改 Theme 的 static final 字段）
-        DangoThemeBridge.apply();
+        // 保持 DangoMusic 原生主题与外观（不再把 Soar 色板注入 Dango）。
 
         try {
             Soar.getInstance().getEventManager().register(new DangoBridge());
@@ -151,6 +202,14 @@ public class DangoBridge {
         }
 
         try {
+            if (legacyMusicScreenClass == null) {
+                try { legacyMusicScreenClass = Class.forName("me.sorihiko.dango.legacy.LegacyMusicScreen", false, DangoBridge.class.getClassLoader()); } catch (Throwable ignored) { legacyMusicScreenClass = null; }
+            }
+            if (legacyMusicScreenClass == null) {
+                legacyPlatformOpenMusicScreen.invoke(legacyPlatformInstance);
+                SoarLogger.info("[dango] opened music screen (no screen class, fallback)");
+                return;
+            }
             // LegacyMusicScreen(GuiScreen parent) —— 参数类型是 notch 的 GuiScreen，
             // 编译期拿不到那个名字，所以按「能被当前界面实例赋值」这个条件挑构造函数。
             Constructor<?> ctor = null;
@@ -207,9 +266,374 @@ public class DangoBridge {
         } catch (Throwable t) {
             if (!tickFailureLogged) {
                 tickFailureLogged = true;
-                SoarLogger.error("[dango] tick 转发失败: " + t);
+                Throwable cause = unwrapReflection(t);
+                SoarLogger.error("[dango] tick 转发失败: " + cause);
+                java.io.StringWriter sw = new java.io.StringWriter();
+                cause.printStackTrace(new java.io.PrintWriter(sw));
+                SoarLogger.error("[dango] tick stack:\n" + sw.toString());
             }
         }
+    }
+
+    /** HUD 覆盖层渲染：Dango 的驾驶舱歌词、歌曲卡片等在这里绘制。 */
+    @EventTarget
+    public void onRender2D(EventRender2D event) {
+        if (!available) {
+            return;
+        }
+        try {
+            legacyGlInit.invoke(legacyGlInstance);
+            // 驾驶舱遮罩改为由侧栏 Dango SideLyrics.draw() 在算出最终 LayoutBounds 后回调触发，保证每一帧与歌词同一套惯性坐标。
+            dangoCallEvent.invoke(null, hudRenderEventInstance);
+        } catch (Throwable t) {
+            if (!hudFailureLogged) {
+                hudFailureLogged = true;
+                SoarLogger.error("[dango] HUD 渲染转发失败: " + unwrapReflection(t));
+            }
+        } finally {
+            // Dango LegacyGfx 使用 raw GL11.glColor4f/glUseProgram，不同步 GlStateManager 缓存；
+            // 在 Dango HUD 边界强制恢复颜色/纹理/混合状态，避免污染后续 HUD 与聊天/计分板。
+            try {
+                org.lwjgl.opengl.GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+                net.minecraft.client.renderer.GlStateManager.resetColor();
+                net.minecraft.client.renderer.GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+                net.minecraft.client.renderer.GlStateManager.disableLighting();
+                net.minecraft.client.renderer.GlStateManager.enableTexture2D();
+                net.minecraft.client.renderer.GlStateManager.enableBlend();
+                net.minecraft.client.renderer.GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private static Object cockpitPendingSettings;
+    public static void setCockpitSettings(Object settings) { cockpitPendingSettings = settings; }
+    private static Field cockpitCentersField;
+    private static Field cockpitScrollField;
+    private static Field cockpitAppearField;
+    private static Method cockpitCenterAtMethod;
+    private static Method cockpitWrapMethod;
+    private static Method cockpitLayoutRowsMethod;
+    private static final HashMap<Integer, Float> cockpitRowWidths = new HashMap<Integer, Float>();
+    private static String cockpitRowSongKey;
+    private static final float[] cockpitRowRects = new float[32];
+    private static final float[] cockpitRowFades = new float[16];
+    private static long cockpitLastNanos;
+    private static Object cockpitTextCanvas;
+    private static Method cockpitSmoothWidthMethod;
+    private static boolean cockpitTextMeasureBound;
+    private static boolean cockpitMaskFailureLogged;
+
+    /** 绑定 LyricsModule.side(SideLyrics) 与 SideLyrics.last(Frame)，并尝试绑定 Dango 自身文字宽度测量。 */
+    private static boolean bindCockpitLayout() {
+        if (cockpitBound) return cockpitModule != null;
+        cockpitBound = true;
+        try {
+            Object module = moduleInstance("me.sorihiko.dango.module.impls.music.LyricsModule");
+            if (module == null) return false;
+            Class<?> cls = module.getClass();
+            Field sideField = cls.getDeclaredField("side");
+            sideField.setAccessible(true);
+            cockpitSideObjectField = sideField;
+            Object sideObj = sideField.get(module);
+            Field lastField = sideObj.getClass().getDeclaredField("last");
+            lastField.setAccessible(true);
+            sideLyricsLastField = lastField;
+            Class<?> sideCls = sideObj.getClass();
+            cockpitCentersField = sideCls.getDeclaredField("centers");
+            cockpitCentersField.setAccessible(true);
+            cockpitScrollField = sideCls.getDeclaredField("scroll");
+            cockpitScrollField.setAccessible(true);
+            cockpitAppearField = sideCls.getDeclaredField("appear");
+            cockpitAppearField.setAccessible(true);
+            cockpitCenterAtMethod = sideCls.getDeclaredMethod("centerAt", float[].class, float.class);
+            cockpitCenterAtMethod.setAccessible(true);
+            cockpitWrapMethod = sideCls.getDeclaredMethod("wrap", String.class, float.class, float.class, int.class);
+            cockpitWrapMethod.setAccessible(true);
+            ClassLoader layoutLoader = DangoBridge.class.getClassLoader();
+            Class<?> frameCls = Class.forName("me.sorihiko.dango.module.impls.music.SideLyrics$Frame", true, layoutLoader);
+            Class<?> settingsCls = Class.forName("me.sorihiko.dango.module.impls.music.SideLyrics$Settings", true, layoutLoader);
+            cockpitLayoutRowsMethod = sideCls.getDeclaredMethod("layoutRows", frameCls, settingsCls, float.class, float.class);
+            cockpitLayoutRowsMethod.setAccessible(true);
+            cockpitModule = module;
+            try {
+                ClassLoader loader = DangoBridge.class.getClassLoader();
+                Class<?> dc = Class.forName("me.sorihiko.dango.DangoClient", true, loader);
+                Object client = dc.getField("INSTANCE").get(null);
+                Object gfx = dc.getMethod("getGfx").invoke(client);
+                Object tc = gfx.getClass().getMethod("getText").invoke(gfx);
+                if (tc != null) {
+                    Method sw = tc.getClass().getMethod("smoothWidth", String.class, float.class, int.class);
+                    cockpitTextCanvas = tc;
+                    cockpitSmoothWidthMethod = sw;
+                }
+            } catch (Throwable ignored) { cockpitTextCanvas = null; cockpitSmoothWidthMethod = null; }
+            cockpitTextMeasureBound = true;
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * Dango SideLyrics.draw() 在 updateSway()/layoutRows() 之后回调：
+     * 使用 Dango 真实行中心/滚动/全局 appear 和逐行实时字号（15 + 6*activeWeight）构造一条单连续轮廓。
+     */
+    public static void onCockpitLayout(float bx, float by, float bw, float bh, float rowH, float scale, boolean alignRight) {
+        if (!available || cockpitMaskFailureLogged || bw <= 0.0F || bh <= 0.0F || rowH <= 0.0F || scale <= 0.0F) return;
+        try {
+            if (!bindCockpitLayout()) return;
+            long now = System.nanoTime();
+            float dt = cockpitLastNanos == 0L ? 0.016F : (now - cockpitLastNanos) / 1.0E9F;
+            cockpitLastNanos = now;
+            dt = Math.max(0.001F, Math.min(0.10F, dt));
+            Object sideObj = cockpitSideObjectField.get(cockpitModule);
+            Object frame = sideLyricsLastField.get(sideObj);
+            if (frame == null) return;
+            float appear = cockpitAppearField.getFloat(sideObj);
+            if (appear <= 0.001F) return;
+            Object settings = cockpitPendingSettings;
+            if (settings == null) return;
+            boolean showTranslation = true;
+            try { showTranslation = ((Boolean) settings.getClass().getMethod("getTranslation").invoke(settings)).booleanValue(); } catch (Throwable ignored) {}
+            java.util.List<?> lines = (java.util.List<?>) frame.getClass().getMethod("getLines").invoke(frame);
+            if (lines == null || lines.isEmpty()) return;
+            float[] centers = (float[]) cockpitLayoutRowsMethod.invoke(sideObj, frame, settings, bw, rowH);
+            if (centers == null || centers.length <= 1) return;
+            float scroll = cockpitScrollField.getFloat(sideObj);
+            float currentCenter = ((Number) cockpitCenterAtMethod.invoke(sideObj, centers, scroll)).floatValue();
+            String songKey = (String) frame.getClass().getMethod("getKey").invoke(frame);
+            if (songKey != null && !songKey.equals(cockpitRowSongKey)) { cockpitRowSongKey = songKey; cockpitRowWidths.clear(); }
+            for (int i = 0; i < 32; i++) cockpitRowRects[i] = 0.0F;
+            for (int i = 0; i < 16; i++) cockpitRowFades[i] = 0.0F;
+            float centerY = by + bh * 0.5F;
+            float growAlpha = 1.0F - (float) Math.exp(-dt / 0.10F);
+            float shrinkAlpha = 1.0F - (float) Math.exp(-dt / 0.24F);
+            int count = 0;
+            float topBound = 0.0F, bottomBound = 0.0F;
+            for (int li = 0; li < lines.size() && count < 8; li++) {
+                int centerIndex = li + 1;
+                if (centerIndex >= centers.length) break;
+                float rowOffset = centers[centerIndex] - currentCenter;
+                float rowDist = Math.abs(rowOffset) / rowH;
+                float visRaw = Math.max(0.0F, Math.min(1.0F, (3.85F - rowDist) / 1.6F));
+                float rowVisibility = visRaw * visRaw * (3.0F - 2.0F * visRaw);
+                // 垂直线性距离：当前行最实，上下越远越透明（连续插值后由 shader 按 y 平滑渐变）
+                float activeDist = Math.abs(centerIndex - scroll);
+                float fadeRaw = Math.max(0.0F, Math.min(1.0F, 1.0F - activeDist / 3.35F));
+                float fadeEnvelope = fadeRaw * fadeRaw * (3.0F - 2.0F * fadeRaw);
+                rowVisibility = rowVisibility * fadeEnvelope;
+                if (rowVisibility <= 0.012F) continue;
+                Object line = lines.get(li);
+                String text = (String) line.getClass().getMethod("getText").invoke(line);
+                String tr = "";
+                try { Object tv = line.getClass().getMethod("getTranslation").invoke(line); if (tv instanceof String) tr = (String) tv; } catch (Throwable ignored) {}
+                // Dango drawRows: 当前行放大权重 = clamp(1 - |行号 - scroll|), 实际字号 = 15 + 6*权重；换行始终按 21 号计算。
+                float activeWeight = Math.max(0.0F, Math.min(1.0F, 1.0F - Math.abs(centerIndex - scroll)));
+                float rowSize = 15.0F + 6.0F * activeWeight;
+                // 只用 Dango 实际换行结果在当前实时字号下的最宽渲染行宽，不再用未换行整句长度或对数扩展。
+                float contentW = measureWrappedWidth(text, bw, 21.0F, rowSize, 3);
+                if (showTranslation && tr != null && !tr.trim().isEmpty()) {
+                    contentW = Math.max(contentW, measureWrappedWidth(tr, bw, 11.0F, 11.0F, 2));
+                }
+                float padX = 12.0F;
+                float targetW = Math.max(56.0F, Math.min(bw + padX * 2.0F, contentW + padX * 2.0F));
+                Float previous = cockpitRowWidths.get(li);
+                float rowWidth;
+                if (previous == null) rowWidth = targetW;
+                else { float alpha = targetW > previous ? growAlpha : shrinkAlpha; rowWidth = previous + (targetW - previous) * alpha; }
+                cockpitRowWidths.put(li, rowWidth);
+                float rowY = centerY + rowOffset;
+                float prevCenterY = centerY + (centers[li] - currentCenter);
+                float prevGap = Math.max(1.0F, rowY - prevCenterY);
+                float nextCenterY = (li + 2 < centers.length) ? centerY + (centers[li + 2] - currentCenter) : rowY + rowH;
+                float nextGap = Math.max(1.0F, nextCenterY - rowY);
+                // 每行一个实际宽度的圆角矩形；上下各延伸一个圆角半径，使邻行自然重叠，再由 shader 做 SDF Smooth Union。
+                float cornerLogical = 19.0F;
+                float overlapV = 5.0F;
+                float rectTop = rowY - prevGap * 0.5F - overlapV;
+                float rectBottom = rowY + nextGap * 0.5F + overlapV;
+                float rectX = alignRight ? (bx + bw + padX - rowWidth) : (bx - padX);
+                float rectY = rectTop;
+                float rectH = rectBottom - rectTop;
+                cockpitRowRects[count * 4] = rectX * scale;
+                cockpitRowRects[count * 4 + 1] = rectY * scale;
+                cockpitRowRects[count * 4 + 2] = rowWidth * scale;
+                cockpitRowRects[count * 4 + 3] = rectH * scale;
+                cockpitRowFades[count * 2] = rowY * scale;
+                cockpitRowFades[count * 2 + 1] = rowVisibility;
+                count++;
+            }
+            if (count == 0) return;
+            float lastRowCenterFade = cockpitRowFades[(count - 1) * 2];
+            float lastRowVisFade = cockpitRowFades[(count - 1) * 2 + 1];
+            for (int i = count; i < 8; i++) { cockpitRowFades[i * 2] = lastRowCenterFade; cockpitRowFades[i * 2 + 1] = lastRowVisFade; }
+            float minX = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, minY = Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+            for (int i = 0; i < count; i++) {
+                float rx0 = cockpitRowRects[i * 4], ry0 = cockpitRowRects[i * 4 + 1];
+                float rw0 = cockpitRowRects[i * 4 + 2], rh0 = cockpitRowRects[i * 4 + 3];
+                minX = Math.min(minX, rx0); minY = Math.min(minY, ry0);
+                maxX = Math.max(maxX, rx0 + rw0); maxY = Math.max(maxY, ry0 + rh0);
+            }
+            float regionX = minX;
+            float regionY = minY;
+            float regionW = Math.max(8.0F, maxX - minX);
+            float regionH = Math.max(8.0F, maxY - minY);
+            float maskAlpha = Math.max(0.0F, Math.min(1.0F, appear));
+            float temporalAlpha = 1.0F - (float) Math.exp(-dt / 0.12F);
+            // 行内平台 + 行间圆滑过渡；统一 SDF 遮罩状态由 Dango appear 整体淡出。
+            KawaseBlur.renderContourMask(14.0F * scale, regionX, regionY, regionW, regionH, 19.0F * scale, 6.0F * scale, maskAlpha, cockpitRowRects, cockpitRowFades, 8.0F * scale, temporalAlpha);
+        } catch (Throwable t) {
+            cockpitMaskFailureLogged = true;
+            java.io.StringWriter sw = new java.io.StringWriter();
+            t.printStackTrace(new java.io.PrintWriter(sw));
+            SoarLogger.warn("[dango] 驾驶舱单轮廓遮罩失败（将不再重试）:\n" + sw.toString());
+        }
+    }
+
+    private static float measureWrappedWidth(String text, float maxWidth, float wrapSize, float drawSize, int maxLines) {
+        if (text == null || text.isEmpty()) return 0.0F;
+        float best = 0.0F;
+        boolean measured = false;
+        try {
+            if (cockpitWrapMethod != null) {
+                Object wrapped = cockpitWrapMethod.invoke(cockpitSideObjectField.get(cockpitModule), text, maxWidth, wrapSize, maxLines);
+                if (wrapped instanceof java.util.List) {
+                    for (Object part : (java.util.List<?>) wrapped) {
+                        if (part instanceof String) best = Math.max(best, measureLyricWidth((String) part, drawSize));
+                    }
+                    measured = true;
+                }
+            }
+        } catch (Throwable ignored) {}
+        if (!measured) best = Math.min(maxWidth, measureLyricWidth(text, drawSize));
+        return best;
+    }
+
+    private static float measureWrappedWidth(String text, float maxWidth, float size, int maxLines) {
+        if (text == null || text.isEmpty()) return 0.0F;
+        float best = 0.0F;
+        boolean measured = false;
+        try {
+            if (cockpitWrapMethod != null) {
+                Object wrapped = cockpitWrapMethod.invoke(cockpitSideObjectField.get(cockpitModule), text, maxWidth, size, maxLines);
+                if (wrapped instanceof java.util.List) {
+                    for (Object part : (java.util.List<?>) wrapped) {
+                        if (part instanceof String) best = Math.max(best, measureLyricWidth((String) part, size));
+                    }
+                    measured = true;
+                }
+            }
+        } catch (Throwable ignored) {}
+        if (!measured) best = Math.min(maxWidth, measureLyricWidth(text, size));
+        return best;
+    }
+
+    private static float measureLyricWidth(String text, float size) {
+        if (text == null || text.isEmpty()) return 0.0F;
+        try {
+            if (cockpitSmoothWidthMethod != null && cockpitTextCanvas != null) {
+                Object result = cockpitSmoothWidthMethod.invoke(cockpitTextCanvas, text, size, 1);
+                if (result instanceof Number) {
+                    float w = ((Number) result).floatValue();
+                    if (w > 0.0F) return w;
+                }
+            }
+        } catch (Throwable ignored) { cockpitSmoothWidthMethod = null; }
+        // 后备估算：Dango 文本画布不可用时按字符宽度估算（中文字符≈字号，拉丁≈0.55倍字号）。
+        float sum = 0.0F;
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            if (Character.isWhitespace(cp)) sum += size * 0.32F;
+            else if (cp >= 0x2E80) sum += size;
+            else if (Character.isUpperCase(cp)) sum += size * 0.68F;
+            else sum += size * 0.55F;
+        }
+        return sum;
+    }
+
+    /** 采样整个歌词区域背后的平均亮度(0~1)与平均色度(0~1)，用于统一决定压暗与模糊强度。 */
+    private static void sampleBackdropMetrics(Minecraft mc, int rx, int ry, int rw, int rh, float[] out) {
+        try {
+            int dw = mc.displayWidth, dh = mc.displayHeight;
+            int x = Math.max(0, rx), y = Math.max(0, ry);
+            int w = Math.min(rw, dw - x), h = Math.min(rh, dh - y);
+            if (w <= 0 || h <= 0) { out[0] = 0.4F; out[1] = 0.2F; return; }
+            int bytes = w * h * 4;
+            if (cockpitSampleBuf == null || cockpitSampleBuf.capacity() < bytes) cockpitSampleBuf = BufferUtils.createByteBuffer(bytes);
+            cockpitSampleBuf.clear();
+            mc.getFramebuffer().bindFramebuffer(true);
+            GL11.glReadPixels(x, dh - (y + h), w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, cockpitSampleBuf);
+            float sumLum = 0.0F, sumChroma = 0.0F; int count = 0;
+            int stepX = Math.max(1, w / 12), stepY = Math.max(1, h / 12);
+            for (int yy = 0; yy < h; yy += stepY) {
+                for (int xx = 0; xx < w; xx += stepX) {
+                    int idx = (yy * w + xx) * 4;
+                    if (idx + 2 >= cockpitSampleBuf.limit()) continue;
+                    float r = (cockpitSampleBuf.get(idx) & 255) / 255.0F;
+                    float g = (cockpitSampleBuf.get(idx + 1) & 255) / 255.0F;
+                    float b = (cockpitSampleBuf.get(idx + 2) & 255) / 255.0F;
+                    sumLum += 0.2126F * r + 0.7152F * g + 0.0722F * b;
+                    float max = Math.max(r, Math.max(g, b));
+                    float min = Math.min(r, Math.min(g, b));
+                    sumChroma += max - min;
+                    count++;
+                }
+            }
+            if (count > 0) { out[0] = sumLum / count; out[1] = sumChroma / count; } else { out[0] = 0.4F; out[1] = 0.2F; }
+        } catch (Throwable t) { out[0] = 0.4F; out[1] = 0.2F; }
+    }
+
+    /**
+     * 跳舞：在 RendererLivingEntity.doRender 前应用 Dango Dance.pose() 的旋转与伸缩矩阵，
+     * 等价于 ForgeBridge.onRenderLivingPre。
+     */
+    public static void applyDance(Object rawEntity, double x, double y, double z) {
+        if (!available || dancePose == null || !(rawEntity instanceof EntityLivingBase)) {
+            return;
+        }
+        try {
+            Object poseObj = dancePose.invoke(danceInstance);
+            if (!(poseObj instanceof float[])) {
+                return;
+            }
+            float[] pose = (float[]) poseObj;
+            if (pose.length < 2 || Float.isNaN(pose[0]) || Float.isNaN(pose[1]) || pose[1] <= 0.0F) {
+                return;
+            }
+            EntityLivingBase entity = (EntityLivingBase) rawEntity;
+            danceSpin = pose[0];
+            entity.renderYawOffset += danceSpin;
+            entity.prevRenderYawOffset += danceSpin;
+            entity.rotationYawHead += danceSpin;
+            entity.prevRotationYawHead += danceSpin;
+            float stretch = pose[1];
+            float lateral = 1.0F / (float) Math.sqrt((double) stretch);
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(x, y, z);
+            GlStateManager.scale(lateral, stretch, lateral);
+            GlStateManager.translate(-x, -y, -z);
+            dancingEntity = entity;
+        } catch (Throwable t) {
+            if (!danceFailureLogged) {
+                danceFailureLogged = true;
+                SoarLogger.warn("[dango] 跳舞姿态应用失败: " + unwrapReflection(t));
+            }
+        }
+    }
+
+    /** 对应 ForgeBridge.onRenderLivingPost：还原旋转并弹出矩阵。 */
+    public static void postDance(Object rawEntity) {
+        if (dancingEntity == null || !(rawEntity instanceof EntityLivingBase) || dancingEntity != rawEntity) {
+            return;
+        }
+        EntityLivingBase entity = dancingEntity;
+        dancingEntity = null;
+        entity.renderYawOffset -= danceSpin;
+        entity.prevRenderYawOffset -= danceSpin;
+        entity.rotationYawHead -= danceSpin;
+        entity.prevRotationYawHead -= danceSpin;
+        GlStateManager.popMatrix();
     }
 
     /**
@@ -235,8 +659,7 @@ public class DangoBridge {
                 }
             }
 
-            Object renderEvent = worldRenderEndCtor.newInstance(Float.valueOf(event.getPartialTicks()));
-            dangoCallEvent.invoke(null, renderEvent);
+            dangoCallEvent.invoke(null, worldRenderEndInstance);
 
             if (!DIAG) {
                 return;
@@ -530,6 +953,14 @@ public class DangoBridge {
         return value;
     }
 
+    private static Throwable unwrapReflection(Throwable t) {
+        Throwable c = t;
+        while (c instanceof java.lang.reflect.InvocationTargetException && ((java.lang.reflect.InvocationTargetException) c).getTargetException() != null) {
+            c = ((java.lang.reflect.InvocationTargetException) c).getTargetException();
+        }
+        return c;
+    }
+
     private static void resolve() throws Exception {
 
         ClassLoader loader = DangoBridge.class.getClassLoader();
@@ -542,7 +973,20 @@ public class DangoBridge {
         tickEventInstance = tickEvent.getField("INSTANCE").get(null);
 
         Class<?> worldRenderEnd = Class.forName("me.sorihiko.dango.events.WorldRenderEndEvent", true, loader);
-        worldRenderEndCtor = worldRenderEnd.getConstructor(float.class);
+        // v1.8.0 起事件改为 Kotlin object，只能取 INSTANCE，不再有 (float) 构造器
+        worldRenderEndInstance = worldRenderEnd.getField("INSTANCE").get(null);
+
+        Class<?> hudRender = Class.forName("me.sorihiko.dango.events.HudRenderEvent", true, loader);
+        hudRenderEventInstance = hudRender.getField("INSTANCE").get(null);
+        try {
+            Class<?> dance = Class.forName("me.sorihiko.dango.music.Dance", true, loader);
+            danceInstance = dance.getField("INSTANCE").get(null);
+            dancePose = dance.getMethod("pose");
+        } catch (Throwable t) {
+            SoarLogger.warn("[dango] Dance 绑定失败（跳舞功能不可用）: " + t);
+            danceInstance = null;
+            dancePose = null;
+        }
 
         Class<?> legacyGl = Class.forName("me.sorihiko.dango.legacy.LegacyGl", true, loader);
         legacyGlInstance = legacyGl.getField("INSTANCE").get(null);
@@ -555,9 +999,11 @@ public class DangoBridge {
         Class<?> legacyDango = Class.forName("me.sorihiko.dango.legacy.LegacyDango", true, loader);
         legacyDangoStart = legacyDango.getMethod("start");
 
-        legacyMusicScreenClass = Class.forName("me.sorihiko.dango.legacy.LegacyMusicScreen", true, loader);
+        // 不在初始化阶段预加载 LegacyMusicScreen（它在部分类加载器下会抛 CNFE，导致整个桥接失败）；
+        // 仅按需在 openScreen(parent) 中懒加载，M 键直接走 LegacyPlatform.openMusicScreen()。
+        legacyMusicScreenClass = null;
 
-        if (tickEventInstance == null || legacyGlInstance == null || legacyPlatformInstance == null) {
+        if (tickEventInstance == null || worldRenderEndInstance == null || legacyGlInstance == null || legacyPlatformInstance == null) {
             throw new IllegalStateException("dango singleton INSTANCE is null");
         }
     }

@@ -43,10 +43,10 @@ import me.eldodebug.soar.ui.comp.impl.CompSoundSelect;
 import me.eldodebug.soar.ui.comp.impl.CompToggleButton;
 import me.eldodebug.soar.ui.comp.impl.field.CompModTextBox;
 import me.eldodebug.soar.utils.ColorUtils;
+import me.eldodebug.soar.utils.ModSearch;
 import me.eldodebug.soar.utils.SearchUtils;
 import me.eldodebug.soar.utils.animation.normal.Animation;
 import me.eldodebug.soar.utils.animation.normal.Direction;
-import me.eldodebug.soar.utils.animation.normal.other.SmoothStepAnimation;
 import me.eldodebug.soar.utils.animation.simple.SimpleAnimation;
 import me.eldodebug.soar.utils.mouse.MouseUtils;
 import me.eldodebug.soar.utils.mouse.Scroll;
@@ -57,6 +57,8 @@ public class ModuleCategory extends Category {
 	private final CategoryIslandRenderer chipIsland = new CategoryIslandRenderer();
 
 	private static final float CARD_HEIGHT = 136F;
+	private static final float CARD_RADIUS = 18F;
+	private static final float CARD_REVEAL_MS = 280F;
 	private static final float CARD_FOOTER = 36F;
 	private static final float CARD_GAP = 18F;
 	private static final float CONTENT_MARGIN = 24F;
@@ -74,6 +76,9 @@ public class ModuleCategory extends Category {
 	private static final float CARD_EDGE_PAD = 12F;
 
 	private ModCategory currentCategory = ModCategory.ALL;
+	private boolean enabledOnly;
+	private String lastSearchQuery = "";
+	private final ArrayList<Mod> searchResultsCache = new ArrayList<Mod>();
 
 	// Horizontal browser slide used by the settings transition.  The card
 	// scissor has to subtract it or the translated browser paints over the rail.
@@ -81,7 +86,9 @@ public class ModuleCategory extends Category {
 
 	private Scroll settingScroll = new Scroll();
 	private boolean openSetting;
-	private Animation settingAnimation;
+	private float settingProgress = 1.0F;
+	private float settingVelocity = 0.0F;
+	private long settingAnimLastNanos = System.nanoTime();
 	private Mod currentMod;
 
 	// 开关切换时那一下"卡片有反应"的脉冲。
@@ -95,12 +102,12 @@ public class ModuleCategory extends Category {
 
 	// 悬停提示：鼠标在卡片上停满 1 秒，从指针位置展开功能说明。
 	private static final long TOOLTIP_DELAY_MS = 1000L;
-	private static final float TOOLTIP_MAX_WIDTH = 190F;
+	private static final float TOOLTIP_MAX_WIDTH = 224F;
 	private static final float TOOLTIP_FONT_SIZE = 9.5F;
 	private static final float TOOLTIP_LINE_HEIGHT = 13F;
 	private static final float TOOLTIP_PAD_X = 10F;
 	private static final float TOOLTIP_PAD_Y = 8F;
-	private static final int TOOLTIP_MAX_LINES = 3;
+	private static final int TOOLTIP_MAX_LINES = 4;
 
 	private Mod tooltipHoveredMod;
 	private long tooltipHoverStart;
@@ -112,6 +119,7 @@ public class ModuleCategory extends Category {
 
 	private HashMap<Mod, Float> settingScrollPositions = new HashMap<Mod, Float>();
 	private final HashMap<Mod, Float> cardHover = new HashMap<Mod, Float>();
+	private final HashMap<Mod, Long> cardRevealAt = new HashMap<Mod, Long>();
 	private final HashMap<Mod, Boolean> toggleState = new HashMap<Mod, Boolean>();
 	private final HashMap<Mod, Long> togglePulseStart = new HashMap<Mod, Long>();
 	private HashMap<Mod, ArrayList<Setting>> settingsByMod = new HashMap<Mod, ArrayList<Setting>>();
@@ -124,21 +132,24 @@ public class ModuleCategory extends Category {
 
 	@Override
 	public void onShown() {
-		// 从左侧栏切回这个分类时重播一次圆环入场动画
+		// 从左侧栏切回这个分类时重播一次圆环入场动画；筛选条件由入口（主页卡片/标签）设置，这里不清空
 		chipIsland.reset();
 	}
 
 	@Override
 	public void initGui() {
+		enabledOnly = false;
 		currentCategory = ModCategory.ALL;
 		cacheSettings();
 		resetSettingScene();
+		cardRevealAt.clear();
 	}
 
 	@Override
 	public void initCategory() {
 		cacheSettings();
 		resetSettingScene();
+		cardRevealAt.clear();
 	}
 
 	private void resetSettingScene() {
@@ -153,8 +164,9 @@ public class ModuleCategory extends Category {
 		tooltipMod = null;
 		tooltipVisible = false;
 		tooltipAnimation.setValue(0F);
-		settingAnimation = new SmoothStepAnimation(240, 1.0);
-		settingAnimation.setValue(1.0);
+		settingProgress = 1.0F;
+		settingVelocity = 0.0F;
+		settingAnimLastNanos = System.nanoTime();
 		setCanClose(true);
 	}
 
@@ -172,6 +184,25 @@ public class ModuleCategory extends Category {
 		currentCategory = category;
 		resetSettingScene();
 		scroll.setScrollPosition(0);
+		cardRevealAt.clear();
+	}
+
+	/** 主页「运行中的功能」入口：只看已开启的功能。 */
+	public void showRunning() {
+		currentCategory = ModCategory.RUNNING;
+		enabledOnly = false;
+		resetSettingScene();
+		scroll.setScrollPosition(0);
+		cardRevealAt.clear();
+	}
+
+	/** 主页「收藏」入口：只看收藏的功能。 */
+	public void showFavorites() {
+		currentCategory = ModCategory.FAVORITE;
+		enabledOnly = false;
+		resetSettingScene();
+		scroll.setScrollPosition(0);
+		cardRevealAt.clear();
 	}
 
 	private void cacheSettings() {
@@ -200,30 +231,57 @@ public class ModuleCategory extends Category {
 		return saved == null ? 0.0F : saved;
 	}
 
+	/** 二级页可打断过渡：临界阻尼弹簧，用当前位置+速度推进；中途反向或重开不会跳帧。 */
+	private void updateSettingAnimation() {
+		long now = System.nanoTime();
+		float dt = (now - settingAnimLastNanos) / 1000000000.0F;
+		settingAnimLastNanos = now;
+		if(dt <= 0.0F) return;
+		dt = Math.min(dt, 0.05F);
+		float target = openSetting ? 0.0F : 1.0F;
+		float omega = 16.0F;
+		int steps = Math.max(1, (int) Math.ceil(dt / 0.008F));
+		float h = dt / steps;
+		for(int i = 0; i < steps; i++) {
+			float accel = omega * omega * (target - settingProgress) - 2.0F * omega * settingVelocity;
+			settingVelocity += accel * h;
+			settingProgress += settingVelocity * h;
+		}
+		if(settingProgress < 0.0F) { settingProgress = 0.0F; if(settingVelocity < 0.0F) settingVelocity = 0.0F; }
+		if(settingProgress > 1.0F) { settingProgress = 1.0F; if(settingVelocity > 0.0F) settingVelocity = 0.0F; }
+		if(Math.abs(target - settingProgress) < 0.001F && Math.abs(settingVelocity) < 0.01F) {
+			settingProgress = target;
+			settingVelocity = 0.0F;
+		}
+	}
+
 	@Override
 	public void drawScreen(int mouseX, int mouseY, float partialTicks) {
 
 		NanoVGManager nvg = Soar.getInstance().getNanoVGManager();
 
-		settingAnimation.setDirection(openSetting ? Direction.BACKWARDS : Direction.FORWARDS);
+		updateSettingAnimation();
 
-		if(!openSetting && currentMod != null && settingAnimation.isDone(Direction.FORWARDS)) {
+		if(!openSetting && currentMod != null && settingProgress >= 0.999F) {
 			saveSettingScrollPosition();
 			currentMod = null;
 			setCanClose(true);
 		}
 
-		float browserOffset = -(1.0F - (float) settingAnimation.getValue()) * getWidth() * 0.10F;
+		float browserOffset = -(1.0F - settingProgress) * getWidth() * 0.10F;
 		lastBrowserOffset = browserOffset;
 
-		nvg.save();
-		nvg.translate(browserOffset, 0);
-		drawBrowser(mouseX, mouseY, partialTicks);
-		nvg.restore();
+		// 二级页完全展开后不再绘制铺在底下的浏览器，避免圆角卡片四周露出旧列表
+		if(!(openSetting && settingProgress <= 0.0001F)) {
+			nvg.save();
+			nvg.translate(browserOffset, 0);
+			drawBrowser(mouseX, mouseY, partialTicks);
+			nvg.restore();
+		}
 
 		if(currentMod != null) {
 			nvg.save();
-			nvg.translate((float) settingAnimation.getValue() * getWidth(), 0);
+			nvg.translate(settingProgress * getWidth(), 0);
 			drawSettingPage(mouseX, mouseY, partialTicks);
 			nvg.restore();
 		}
@@ -284,6 +342,7 @@ public class ModuleCategory extends Category {
 		nvg.translate(0, scroll.getValue());
 
 		Mod hoveredMod = null;
+		long revealNow = System.currentTimeMillis();
 
 		for(int i = 0; i < mods.size(); i++) {
 
@@ -314,7 +373,14 @@ public class ModuleCategory extends Category {
 				hoveredMod = m;
 			}
 
-			drawCard(nvg, m, cardX, cardY, cardWidth, bodyHovered, footerHovered, starHovered, hasSettings, i);
+			Long revealAt = cardRevealAt.get(m);
+			if(revealAt == null) {
+				revealAt = Long.valueOf(revealNow + Math.min(150, (column + row) * 20));
+				cardRevealAt.put(m, revealAt);
+			}
+			float revealRaw = Math.max(0F, Math.min(1F, (revealNow - revealAt.longValue()) / CARD_REVEAL_MS));
+			float reveal = 1F - (float) Math.pow(1F - revealRaw, 3.0);
+			drawCard(nvg, m, cardX, cardY, cardWidth, bodyHovered, footerHovered, starHovered, hasSettings, i, reveal);
 		}
 
 		nvg.restore();
@@ -556,7 +622,7 @@ public class ModuleCategory extends Category {
 		return lines;
 	}
 
-	private void drawCard(NanoVGManager nvg, Mod m, float x, float y, float width, boolean bodyHovered, boolean footerHovered, boolean starHovered, boolean hasSettings, int index) {
+	private void drawCard(NanoVGManager nvg, Mod m, float x, float y, float width, boolean bodyHovered, boolean footerHovered, boolean starHovered, boolean hasSettings, int index, float reveal) {
 
 		AccentColor accent = Soar.getInstance().getColorManager().getCurrentColor();
 		float bodyHeight = CARD_HEIGHT - CARD_FOOTER;
@@ -586,6 +652,17 @@ public class ModuleCategory extends Category {
 
 		cardHover.put(m, hover);
 
+		boolean cardTransformed = reveal < 0.999F || hover > 0.001F;
+		if(cardTransformed) {
+			nvg.save();
+			if(reveal < 0.999F) {
+				nvg.setAlpha(reveal);
+				nvg.translate(0F, (1F - reveal) * 16F - hover * 2.2F);
+			} else {
+				nvg.translate(0F, -hover * 1.8F);
+			}
+		}
+
 		// Hover feedback lives on the outside only: a band of light with real thickness
 		// (~10px) that breathes, so the hovered card is unmistakably fatter than the
 		// 1px accent line an enabled mod keeps.
@@ -607,10 +684,10 @@ public class ModuleCategory extends Category {
 				Color layerColor = (layer % 2 == 0) ? accent.getColor2() : accent.getColor1();
 
 				nvg.drawRoundedRect(x - grow, y - grow, width + (grow * 2F), CARD_HEIGHT + (grow * 2F),
-						12F + grow, ModMenuTheme.applyAlpha(layerColor, Math.min(alpha, 120)));
+						CARD_RADIUS + grow, ModMenuTheme.applyAlpha(layerColor, Math.min(alpha, 120)));
 			}
 
-			nvg.drawOutlineRoundedRect(x - 1F, y - 1F, width + 2F, CARD_HEIGHT + 2F, 13F, 1.4F,
+			nvg.drawOutlineRoundedRect(x - 1F, y - 1F, width + 2F, CARD_HEIGHT + 2F, CARD_RADIUS + 1F, 1.4F,
 					ColorUtils.applyAlpha(accent.getColor1(), (int) (150F * hover)));
 		}
 
@@ -626,7 +703,7 @@ public class ModuleCategory extends Category {
 			int ringAlpha = (int) (135F * pulse);
 
 			nvg.drawOutlineRoundedRect(x - ringGrow, y - ringGrow, width + (ringGrow * 2F),
-					CARD_HEIGHT + (ringGrow * 2F), 12F + ringGrow, 1.6F,
+					CARD_HEIGHT + (ringGrow * 2F), CARD_RADIUS + ringGrow, 1.6F,
 					ColorUtils.applyAlpha(accent.getColor1(), ringAlpha));
 
 			// 第二条错开 22% 出发，两层叠起来才有"波"的厚度，单圈看着像描边闪了一下。
@@ -639,7 +716,7 @@ public class ModuleCategory extends Category {
 
 				if(secondAlpha > 2) {
 					nvg.drawOutlineRoundedRect(x - secondGrow, y - secondGrow, width + (secondGrow * 2F),
-							CARD_HEIGHT + (secondGrow * 2F), 12F + secondGrow, 1.6F,
+							CARD_HEIGHT + (secondGrow * 2F), CARD_RADIUS + secondGrow, 1.6F,
 							ColorUtils.applyAlpha(accent.getColor2(), secondAlpha));
 				}
 			}
@@ -650,21 +727,21 @@ public class ModuleCategory extends Category {
 		Color bodyColor = ModMenuTheme.mix(ModMenuTheme.surfaceContainerLow(), ModMenuTheme.surfaceContainerHigh(), hover * 0.30F);
 		Color footerColor = ModMenuTheme.mix(ModMenuTheme.surfaceContainer(), ModMenuTheme.surfaceContainerHighest(), hover * 0.30F);
 
-		nvg.drawRoundedRectVarying(x, y, width, bodyHeight, 12, 12, 0, 0, bodyColor);
-		nvg.drawRoundedRectVarying(x, y + bodyHeight, width, CARD_FOOTER, 0, 0, 12, 12, footerColor);
+		nvg.drawRoundedRectVarying(x, y, width, bodyHeight, CARD_RADIUS, CARD_RADIUS, 0, 0, bodyColor);
+		nvg.drawRoundedRectVarying(x, y + bodyHeight, width, CARD_FOOTER, 0, 0, CARD_RADIUS, CARD_RADIUS, footerColor);
 
 		// Enabled mods keep the thin accent line - this is the state that has to stay
 		// distinguishable from the thick hover halo.
 		if(animation > 0.01F) {
-			nvg.drawGradientRoundedRectVarying(x, y, width, bodyHeight, 12, 12, 0, 0,
+			nvg.drawGradientRoundedRectVarying(x, y, width, bodyHeight, CARD_RADIUS, CARD_RADIUS, 0, 0,
 					ColorUtils.applyAlpha(accent.getColor1(), (int) (24 * animation)),
 					ColorUtils.applyAlpha(accent.getColor2(), (int) (24 * animation)));
 			// 描边也乘 animation：原来是常数 110，于是卡片底色还在 20% 灰的时候
 			// 外框已经整条亮紫了 —— 这是「生硬」观感的另一半来源。
-			nvg.drawOutlineRoundedRect(x, y, width, CARD_HEIGHT, 12, 1F,
+			nvg.drawOutlineRoundedRect(x, y, width, CARD_HEIGHT, CARD_RADIUS, 1F,
 					ColorUtils.applyAlpha(accent.getColor1(), (int) (110 * animation)));
 		}else if(hover > 0.01F) {
-			nvg.drawGradientRoundedRectVarying(x, y, width, bodyHeight, 12, 12, 0, 0,
+			nvg.drawGradientRoundedRectVarying(x, y, width, bodyHeight, CARD_RADIUS, CARD_RADIUS, 0, 0,
 					ColorUtils.applyAlpha(accent.getColor1(), (int) (10 * hover)),
 					ColorUtils.applyAlpha(accent.getColor2(), (int) (10 * hover)));
 		}
@@ -676,7 +753,7 @@ public class ModuleCategory extends Category {
 		// 这一层跟开关方向无关，只跟"刚刚被点过"有关，最多 26/255 的 alpha，
 		// 不会盖住卡片底色。
 		if(pulse > 0.01F) {
-			nvg.drawGradientRoundedRectVarying(x, y, width, bodyHeight, 12, 12, 0, 0,
+			nvg.drawGradientRoundedRectVarying(x, y, width, bodyHeight, CARD_RADIUS, CARD_RADIUS, 0, 0,
 					ColorUtils.applyAlpha(accent.getColor1(), (int) (26F * pulse)),
 					ColorUtils.applyAlpha(accent.getColor2(), (int) (26F * pulse)));
 		}
@@ -785,6 +862,10 @@ public class ModuleCategory extends Category {
 					ModMenuTheme.mix(ModMenuTheme.surfaceContainerHighest(), ModMenuTheme.primary(), animation));
 			nvg.drawRoundedRect(switchX + 2 + (animation * 16), switchY + 2, 14, 14, 7, Color.WHITE);
 		}
+
+		if(cardTransformed) {
+			nvg.restore();
+		}
 	}
 	private String trimText(NanoVGManager nvg, String text, float maxWidth, float size, me.eldodebug.soar.management.nanovg.font.Font font) {
 
@@ -859,18 +940,10 @@ public class ModuleCategory extends Category {
 		// 残留代价：getY()..panelY 这 8px 里，左侧小岛的顶部投影会透出一部分
 		// （panelY 处即完全遮住）。它只有 8px 高、越往下越淡，读起来是「从
 		// 上方压下来的过渡」，不再是横贯整幅的一条线。
-		float frostBand = Math.max(0F, panelY - getY());
-
-		nvg.drawVerticalGradientRect(getX(), getY(), getWidth(), frostBand,
-				ModMenuTheme.applyAlpha(ModMenuTheme.surface(), 0), ModMenuTheme.surface());
-
-		// 兜底底色上沿两个角保持直角、下沿两个角给 18px —— 与 GuiModMenu:375
-		// 画主体面时的参数完全一致（同样是 0, 0, 18, 18）。下沿是窗口真正的
-		// 圆角，用直角铺到底会把它刮成方角；上沿必须直角，因为它要接的是
-		// 一条横贯全宽的渐变，圆角会在接缝两端各留一个小缺口。
-		nvg.drawRoundedRectVarying(getX(), panelY, getWidth(), Math.max(0F, getY() + getHeight() - panelY),
-				0, 0, 18, 18, ModMenuTheme.surface());
-		nvg.drawRoundedRect(panelX, panelY, panelWidth, panelHeight, 14, ModMenuTheme.surfaceContainer());
+		// 二级页是浮在内容区上的完整圆角卡片：四角全圆角 + 轻阴影，不再铺整幅直边底。
+		nvg.drawShadow(panelX, panelY, panelWidth, panelHeight, 16F);
+		nvg.drawRoundedRect(panelX, panelY, panelWidth, panelHeight, 16F, ModMenuTheme.surfaceContainer());
+		nvg.drawOutlineRoundedRect(panelX, panelY, panelWidth, panelHeight, 16F, 1F, ModMenuTheme.outlineVariant());
 
 		// Back button
 		boolean backHovered = MouseUtils.isInside(mouseX, mouseY, panelX + 14, panelY + 15, 34, 34);
@@ -1096,7 +1169,7 @@ public class ModuleCategory extends Category {
 	@Override
 	public void mouseClicked(int mouseX, int mouseY, int mouseButton) {
 
-		if(openSetting && settingAnimation.isDone(Direction.BACKWARDS)) {
+		if(openSetting && settingProgress <= 0.02F) {
 			handleSettingClick(mouseX, mouseY, mouseButton);
 			return;
 		}
@@ -1115,6 +1188,8 @@ public class ModuleCategory extends Category {
 
 			if(MouseUtils.isInside(mouseX, mouseY, chipX, chipY, chipWidth, CHIP_HEIGHT) && mouseButton == 0) {
 				currentCategory = category;
+				enabledOnly = false;
+				cardRevealAt.clear();
 				scroll.setScrollPosition(0);
 				return;
 			}
@@ -1244,7 +1319,7 @@ public class ModuleCategory extends Category {
 	@Override
 	public void mouseReleased(int mouseX, int mouseY, int mouseButton) {
 
-		if(!openSetting || !settingAnimation.isDone(Direction.BACKWARDS)) {
+		if(!openSetting || settingProgress > 0.02F) {
 			return;
 		}
 
@@ -1289,9 +1364,7 @@ public class ModuleCategory extends Category {
 		buildComponents(settings);
 		openSetting = true;
 		setCanClose(false);
-		settingAnimation = new SmoothStepAnimation(240, 1.0);
-		settingAnimation.setValue(1.0);
-		settingAnimation.setDirection(Direction.BACKWARDS);
+		// 不重置进度：如果正在关闭途中再次打开/换模块，弹簧会从当前位置与速度连续反向。
 	}
 
 	private void buildComponents(ArrayList<Setting> settings) {
@@ -1357,12 +1430,54 @@ public class ModuleCategory extends Category {
 
 	private ArrayList<Mod> getFilteredMods() {
 
-		ArrayList<Mod> result = new ArrayList<Mod>();
 		ModManager modManager = Soar.getInstance().getModManager();
+		String search = this.getSearchBox().getText();
+		search = search == null ? "" : search.trim();
+
+		if(!search.equals(lastSearchQuery)) {
+			lastSearchQuery = search;
+			searchResultsCache.clear();
+			if(!search.isEmpty()) {
+				// 大意搜索：跨全部分类，按名称/说明/设置项/同义概念相关度排序，最相关排第一
+				ArrayList<Mod> candidates = new ArrayList<Mod>();
+				for(Mod m : modManager.getMods()) {
+					if(m.isHide()) continue;
+					float score = ModSearch.score(m, search);
+					if(score > 0.01F) candidates.add(m);
+				}
+				final java.util.HashMap<Mod, Float> scores = new java.util.HashMap<Mod, Float>();
+				for(Mod m : candidates) scores.put(m, ModSearch.score(m, search));
+				java.util.Collections.sort(candidates, new java.util.Comparator<Mod>() {
+					@Override
+					public int compare(Mod a, Mod b) {
+						int c = Float.compare(scores.get(b), scores.get(a));
+						if(c != 0) return c;
+						return Integer.compare(a.getName().length(), b.getName().length());
+					}
+				});
+				searchResultsCache.addAll(candidates);
+			}
+			scroll.setScrollPosition(0F);
+		}
+
+		if(!search.isEmpty()) {
+			return new ArrayList<Mod>(searchResultsCache);
+		}
+
+		ArrayList<Mod> result = new ArrayList<Mod>();
+
+		if(currentCategory.equals(ModCategory.RUNNING)) {
+			for(Mod m : modManager.getMods()) {
+				if(m.isToggled() && !filterMod(m)) {
+					result.add(m);
+				}
+			}
+			return result;
+		}
 
 		if(currentCategory.equals(ModCategory.ALL)) {
 			for(ModCategory category : ModCategory.values()) {
-				if(category.equals(ModCategory.ALL) || category.equals(ModCategory.FAVORITE)) {
+				if(category.equals(ModCategory.ALL) || category.equals(ModCategory.RUNNING) || category.equals(ModCategory.FAVORITE)) {
 					continue;
 				}
 				for(Mod m : modManager.getMods()) {
@@ -1389,18 +1504,14 @@ public class ModuleCategory extends Category {
 	}
 
 	private boolean filterMod(Mod m) {
+		return m.isHide() || (enabledOnly && !m.isToggled());
+	}
 
-		if(m.isHide()) {
-			return true;
-		}
-
-		String search = this.getSearchBox().getText();
-
-		if(!search.isEmpty() && !SearchUtils.isSimillar(Soar.getInstance().getModManager().getWords(m), search)) {
-			return true;
-		}
-
-		return false;
+	/** 仅显示当前已启用的功能（供主页「运行中功能」卡片跳转使用）。 */
+	public void setOnlyEnabled(boolean only) {
+		this.enabledOnly = only;
+		scroll.setScrollPosition(0F);
+		cardRevealAt.clear();
 	}
 
 	public int getTotalMods() {

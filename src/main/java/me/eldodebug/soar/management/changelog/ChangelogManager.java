@@ -49,7 +49,7 @@ public class ChangelogManager {
 	// 排版规则：先注释头，再「新增」一段，再「修复」一段，段落之间空一行。
 	// 界面本身也会按 新增 -> 修复 -> 移除 -> 重要 重新归组，这里保持同样顺序只是为了文件好读。
 	private static final String[] TEMPLATE = new String[] {
-			"# SoarClient 更新内容（本地自定义文件）",
+			"# Mew Client 更新内容（本地自定义文件）",
 			"#",
 			"# 每行一条：类型 | 文本",
 			"# 类型可写 added / fixed / removed / error，也可写 新增 / 修复 / 移除 / 错误",

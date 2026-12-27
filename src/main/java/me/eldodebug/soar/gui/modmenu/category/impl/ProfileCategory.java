@@ -23,7 +23,7 @@ import me.eldodebug.soar.utils.ColorUtils;
 import me.eldodebug.soar.utils.SearchUtils;
 import me.eldodebug.soar.utils.animation.normal.Animation;
 import me.eldodebug.soar.utils.animation.normal.Direction;
-import me.eldodebug.soar.utils.animation.normal.other.SmoothStepAnimation;
+import me.eldodebug.soar.utils.animation.normal.other.EaseOutCubicAnimation;
 import me.eldodebug.soar.utils.mouse.MouseUtils;
 public class ProfileCategory extends Category {
 	// 分类标签外面那座悬浮小岛，逻辑在 CategoryIslandRenderer 里，四个页面共用
@@ -51,14 +51,14 @@ public class ProfileCategory extends Category {
 		currentType = ProfileType.ALL;
 		currentIcon = ProfileIcon.COMMAND;
 		openProfile = false;
-		profileAnimation = new SmoothStepAnimation(240, 1.0);
+		profileAnimation = new EaseOutCubicAnimation(600, 1.0);
 		profileAnimation.setValue(1.0);
 	}
 	@Override
 	public void initCategory() {
 		// 滚动位置由 GuiModMenu 按分类记忆并恢复
 		openProfile = false;
-		profileAnimation = new SmoothStepAnimation(240, 1.0);
+		profileAnimation = new EaseOutCubicAnimation(600, 1.0);
 		profileAnimation.setValue(1.0);
 		setCanClose(true);
 	}
@@ -179,7 +179,7 @@ public class ProfileCategory extends Category {
 				hovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow());
 		if(create) {
 			nvg.drawRoundedRect(x + 14F, y + 18F, 48F, 48F, 14F, ModMenuTheme.primaryContainer());
-			nvg.drawCenteredText(Icon.PLUS, x + 38F, y + 27F, ModMenuTheme.onPrimaryContainer(), 22, Fonts.ICON);
+			nvg.drawCenteredTextMid(Icon.PLUS, x + 14F + 24F, y + 18F + 24F, ModMenuTheme.onPrimaryContainer(), 20F, Fonts.ICON);
 			nvg.drawText(TranslateText.ADD_PROFILE.getText(), x + 74F, y + 24F,
 					ModMenuTheme.onSurface(), 11.5F, Fonts.MEDIUM);
 			nvg.drawText(TranslateText.PROFILE.getText(), x + 74F, y + 46F,

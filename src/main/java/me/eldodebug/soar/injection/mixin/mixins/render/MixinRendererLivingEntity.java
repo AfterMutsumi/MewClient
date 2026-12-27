@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import me.eldodebug.soar.injection.interfaces.IMixinRenderPlayer;
 import me.eldodebug.soar.management.event.impl.EventHitOverlay;
 import me.eldodebug.soar.management.event.impl.EventRendererLivingEntity;
+import me.eldodebug.soar.integration.dango.DangoBridge;
 import me.eldodebug.soar.management.mods.impl.NametagMod;
 import me.eldodebug.soar.management.mods.impl.NametagsMod;
 import me.eldodebug.soar.management.mods.impl.Skin3DMod;
@@ -105,13 +106,19 @@ public abstract class MixinRendererLivingEntity <T extends EntityLivingBase> ext
 	@SuppressWarnings("unchecked")
 	@Inject(method = "doRender", at = @At("HEAD"), cancellable = true)
 	public void preDoRender(T entity, double x, double y, double z, float entityYaw, float partialTicks, CallbackInfo ci) {
-		
 		EventRendererLivingEntity event = new EventRendererLivingEntity((RendererLivingEntity<EntityLivingBase>) (Object)this, entity, x, y, z);
 		event.call();
 		
 		if(event.isCancelled()) {
 			ci.cancel();
+			return;
 		}
+		DangoBridge.applyDance(entity, x, y, z);
+	}
+
+	@Inject(method = "doRender", at = @At("RETURN"))
+	public void postDoRender(T entity, double x, double y, double z, float entityYaw, float partialTicks, CallbackInfo ci) {
+		DangoBridge.postDance(entity);
 	}
 	
 	@Redirect(method = "canRenderName", at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/entity/RenderManager;livingPlayer:Lnet/minecraft/entity/Entity;"))

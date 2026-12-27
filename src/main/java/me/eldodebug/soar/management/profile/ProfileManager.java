@@ -111,6 +111,7 @@ public class ProfileManager {
 			profileData.addProperty("Server", serverIp);
 			
 			jsonObject.add("Profile Data", profileData);
+			jsonObject.addProperty("DangoLyricsLayer", me.eldodebug.soar.integration.dango.DangoBridge.getCockpitLyricsLayer());
 			
 			appJsonObject.addProperty("Accent Color", colorManager.getCurrentColor().getName());
 			appJsonObject.addProperty("Theme", colorManager.getTheme().getId());
@@ -139,6 +140,7 @@ public class ProfileManager {
 					mJsonObject.addProperty("WidthRaw", hMod.getRawWidth());
 					mJsonObject.addProperty("HeightRaw", hMod.getRawHeight());
 					mJsonObject.addProperty("Scale", hMod.getScale());
+					mJsonObject.addProperty("Layer", hMod.getHudLayer());
 					// 贴边锚点以前只活在内存里，重进游戏就是「没锚定」，窗口一小一大之后
 					// 右/下贴边的 HUD 只会被夹紧、不会贴回边缘。落到 profile 才能跨会话保持。
 					mJsonObject.addProperty("AnchorRight", hMod.isAnchorRight());
@@ -247,6 +249,9 @@ public class ProfileManager {
             JsonObject appJsonObject = JsonUtils.getObjectProperty(jsonObject, "Appearance");
 			JsonObject modJsonObject = JsonUtils.getObjectProperty(jsonObject, "Mods");
 			
+			int savedLyricsLayer = JsonUtils.getIntProperty(jsonObject, "DangoLyricsLayer", me.eldodebug.soar.integration.dango.DangoBridge.getCockpitLyricsLayer());
+			if(savedLyricsLayer == 5000) savedLyricsLayer = 50; // 旧版本默认把歌词放在最上层，新版默认放 HUD 下层，避免挡功能 HUD
+			me.eldodebug.soar.integration.dango.DangoBridge.setCockpitLyricsLayer(savedLyricsLayer);
 			colorManager.setCurrentColor(colorManager.getColorByName(JsonUtils.getStringProperty(appJsonObject, "Accent Color", "Teal Love")));
 			colorManager.setTheme(Theme.getThemeById(JsonUtils.getIntProperty(appJsonObject, "Theme", Theme.LIGHT.getId())));
 			backgroundManager.setCurrentBackground(backgroundManager.getBackgroundById(JsonUtils.getIntProperty(appJsonObject, "Background", 0)));
@@ -269,6 +274,7 @@ public class ProfileManager {
 						float hScale = JsonUtils.getFloatProperty(mJsonObject, "Scale", 1);
 						
 						hMod.setScale(hScale);
+						hMod.setHudLayer(JsonUtils.getIntProperty(mJsonObject, "Layer", hMod.getHudLayer()));
 						
 						// 旧 profile 里没有 WidthRaw：那份 Width 是已经乘过 scale 的值，
 						// 除以 scale 还原成原始宽度，避免每重启一次就放大 scale 倍。

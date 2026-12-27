@@ -61,6 +61,7 @@ public class ModManager {
 		mods.add(new FPSSpooferMod());
 		mods.add(new FreelookMod());
 		mods.add(new FullbrightMod());
+		mods.add(new ForceMainHandMod());
 		mods.add(new GameModeDisplayMod());
 		mods.add(new GlintColorMod());
 		mods.add(new GlobalSettingsMod());
@@ -149,6 +150,15 @@ public class ModManager {
 		mods.add(new WeatherDisplayMod());
 		mods.add(new YawDisplayMod());
 		mods.add(new ZoomMod());
+
+		// 给 HUD 控件分配默认绘制层级（越大越靠上）；用户可在 HUD 编辑界面继续调整。
+		int defaultLayer = 100;
+		for(Mod m : mods) {
+			if(m instanceof HUDMod) {
+				((HUDMod) m).setHudLayer(defaultLayer);
+				defaultLayer += 10;
+			}
+		}
 	}
 	
 	public ArrayList<Mod> getMods() {
