@@ -26,9 +26,11 @@ import me.eldodebug.soar.management.music.MusicGate;
 import me.eldodebug.soar.management.nanovg.NanoVGManager;
 import me.eldodebug.soar.management.nanovg.font.Fonts;
 import me.eldodebug.soar.management.nanovg.font.Icon;
+import me.eldodebug.soar.management.profile.mainmenu.BackgroundManager;
 import me.eldodebug.soar.management.profile.mainmenu.impl.Background;
 import me.eldodebug.soar.management.profile.mainmenu.impl.CustomBackground;
 import me.eldodebug.soar.management.profile.mainmenu.impl.DefaultBackground;
+import me.eldodebug.soar.utils.render.blur.KawaseBlur;
 import me.eldodebug.soar.utils.MathUtils;
 import me.eldodebug.soar.utils.animation.normal.Animation;
 import me.eldodebug.soar.utils.animation.normal.Direction;
@@ -116,10 +118,22 @@ public class GuiSoarMainMenu extends GuiScreen {
 		backgroundAnimations[0].setAnimation(Mouse.getX(), 16);
 		backgroundAnimations[1].setAnimation(Mouse.getY(), 16);
 		
+		BackgroundManager backgroundManager = instance.getProfileManager().getBackgroundManager();
+		nvg.setupAndDraw(() -> drawNanoVG(sr, instance, nvg));
+
+		float backgroundBlur = backgroundManager.getBlurRadius();
+		if(backgroundBlur > 0.25F) {
+			try {
+				// Apply Kawase to the wallpaper only, before any buttons / account / scene UI are drawn.
+				KawaseBlur.render(backgroundBlur, 0F, 1F, 0F, false);
+			} catch (Throwable ignored) {}
+		}
+
 		nvg.setupAndDraw(() -> {
-			
-			drawNanoVG(sr, instance, nvg);
-			
+			int overlayAlpha = (int) Math.min(255, Math.round(backgroundManager.getOverlayAlpha()));
+			if(overlayAlpha > 0) {
+				nvg.drawRect(0, 0, sr.getScaledWidth(), sr.getScaledHeight(), new Color(0, 0, 0, overlayAlpha));
+			}
 			if(!isFirstLogin) {
 				drawButtons(mouseX, mouseY, sr, nvg);
 			}

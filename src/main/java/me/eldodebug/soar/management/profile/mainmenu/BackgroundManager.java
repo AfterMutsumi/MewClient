@@ -28,6 +28,10 @@ public class BackgroundManager {
 	private CopyOnWriteArrayList<Background> backgrounds = new CopyOnWriteArrayList<Background>();
 	private CopyOnWriteArrayList<CustomBackground> removeBackgrounds = new CopyOnWriteArrayList<CustomBackground>();
 	private Background currentBackground;
+	private float overlayOpacity = 0.0F;
+	private float blurRadius = 0.0F;
+	private static final float MAX_OVERLAY = 0.85F;
+	private static final float MAX_BLUR = 14.0F;
 	
 	public BackgroundManager() {
 		
@@ -77,6 +81,13 @@ public class BackgroundManager {
 			
 			if(jsonObject != null) {
 				
+				if(jsonObject.has("OverlayOpacity")) {
+					try { overlayOpacity = Math.max(0F, Math.min(MAX_OVERLAY, jsonObject.get("OverlayOpacity").getAsFloat())); } catch(Exception ignored) {}
+				}
+				if(jsonObject.has("BlurRadius")) {
+					try { blurRadius = Math.max(0F, Math.min(MAX_BLUR, jsonObject.get("BlurRadius").getAsFloat())); } catch(Exception ignored) {}
+				}
+
 				JsonArray jsonArray = JsonUtils.getArrayProperty(jsonObject, "Remove Images");
 				
 				if(jsonArray != null) {
@@ -119,6 +130,8 @@ public class BackgroundManager {
 			}
 			
 			jsonObject.add("Remove Images", jsonArray);
+			jsonObject.addProperty("OverlayOpacity", overlayOpacity);
+			jsonObject.addProperty("BlurRadius", blurRadius);
 			
 			gson.toJson(jsonObject, writer);
 			
@@ -172,6 +185,23 @@ public class BackgroundManager {
 		save();
 	}
 	
+	public float getOverlayOpacity() { return overlayOpacity; }
+
+	public float getOverlayAlpha() { return overlayOpacity * 255.0F; }
+
+	public void setOverlayOpacity(float value) {
+		this.overlayOpacity = Math.max(0F, Math.min(MAX_OVERLAY, value));
+	}
+
+	public float getBlurRadius() { return blurRadius; }
+
+	public void setBlurRadius(float value) {
+		this.blurRadius = Math.max(0F, Math.min(MAX_BLUR, value));
+	}
+
+	public static float getMaxOverlay() { return MAX_OVERLAY; }
+	public static float getMaxBlur() { return MAX_BLUR; }
+
 	public Background getCurrentBackground() {
 		return currentBackground;
 	}
