@@ -343,6 +343,7 @@ public class ModuleCategory extends Category {
 
 		Mod hoveredMod = null;
 		long revealNow = System.currentTimeMillis();
+		boolean searching = !getSearchBox().getText().trim().isEmpty();
 
 		for(int i = 0; i < mods.size(); i++) {
 
@@ -375,10 +376,12 @@ public class ModuleCategory extends Category {
 
 			Long revealAt = cardRevealAt.get(m);
 			if(revealAt == null) {
-				revealAt = Long.valueOf(revealNow + Math.min(150, (column + row) * 20));
+				long stagger = searching ? Math.min(240L, (long)(column + row) * 34L) : Math.min(150L, (long)(column + row) * 20L);
+				revealAt = Long.valueOf(revealNow + stagger);
 				cardRevealAt.put(m, revealAt);
 			}
-			float revealRaw = Math.max(0F, Math.min(1F, (revealNow - revealAt.longValue()) / CARD_REVEAL_MS));
+			float revealDuration = searching ? 420F : CARD_REVEAL_MS;
+			float revealRaw = Math.max(0F, Math.min(1F, (revealNow - revealAt.longValue()) / revealDuration));
 			float reveal = 1F - (float) Math.pow(1F - revealRaw, 3.0);
 			drawCard(nvg, m, cardX, cardY, cardWidth, bodyHovered, footerHovered, starHovered, hasSettings, i, reveal);
 		}
@@ -652,12 +655,18 @@ public class ModuleCategory extends Category {
 
 		cardHover.put(m, hover);
 
+		boolean searching = !getSearchBox().getText().trim().isEmpty();
 		boolean cardTransformed = reveal < 0.999F || hover > 0.001F;
 		if(cardTransformed) {
 			nvg.save();
 			if(reveal < 0.999F) {
 				nvg.setAlpha(reveal);
-				nvg.translate(0F, (1F - reveal) * 16F - hover * 2.2F);
+				if(searching) {
+					// 搜索飞入：从右侧略偏下位置向最终位置收拢，配合错峰淡入。
+					nvg.translate((1F - reveal) * 34F, (1F - reveal) * 10F);
+				} else {
+					nvg.translate(0F, (1F - reveal) * 16F - hover * 2.2F);
+				}
 			} else {
 				nvg.translate(0F, -hover * 1.8F);
 			}
@@ -1437,6 +1446,7 @@ public class ModuleCategory extends Category {
 		if(!search.equals(lastSearchQuery)) {
 			lastSearchQuery = search;
 			searchResultsCache.clear();
+			cardRevealAt.clear();
 			if(!search.isEmpty()) {
 				// 大意搜索：跨全部分类，按名称/说明/设置项/同义概念相关度排序，最相关排第一
 				ArrayList<Mod> candidates = new ArrayList<Mod>();
