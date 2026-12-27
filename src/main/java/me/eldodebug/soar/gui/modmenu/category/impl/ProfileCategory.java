@@ -21,9 +21,7 @@ import me.eldodebug.soar.management.profile.ProfileType;
 import me.eldodebug.soar.ui.comp.impl.field.CompTextBox;
 import me.eldodebug.soar.utils.ColorUtils;
 import me.eldodebug.soar.utils.SearchUtils;
-import me.eldodebug.soar.utils.animation.normal.Animation;
-import me.eldodebug.soar.utils.animation.normal.Direction;
-import me.eldodebug.soar.utils.animation.normal.other.EaseOutCubicAnimation;
+import me.eldodebug.soar.utils.animation.simple.SpringProgress;
 import me.eldodebug.soar.utils.mouse.MouseUtils;
 public class ProfileCategory extends Category {
 	// 分类标签外面那座悬浮小岛，逻辑在 CategoryIslandRenderer 里，四个页面共用
@@ -33,7 +31,7 @@ public class ProfileCategory extends Category {
 	private static final float CARD_GAP = 12F;
 	private static final float CHIP_HEIGHT = 26F;
 	private ProfileType currentType;
-	private Animation profileAnimation;
+	private final SpringProgress profileSpring = new SpringProgress(1.0F);
 	private boolean openProfile;
 	private ProfileIcon currentIcon;
 	private CompTextBox nameBox = new CompTextBox();
@@ -51,15 +49,13 @@ public class ProfileCategory extends Category {
 		currentType = ProfileType.ALL;
 		currentIcon = ProfileIcon.COMMAND;
 		openProfile = false;
-		profileAnimation = new EaseOutCubicAnimation(600, 1.0);
-		profileAnimation.setValue(1.0);
+		profileSpring.reset(1.0F);
 	}
 	@Override
 	public void initCategory() {
 		// 滚动位置由 GuiModMenu 按分类记忆并恢复
 		openProfile = false;
-		profileAnimation = new EaseOutCubicAnimation(600, 1.0);
-		profileAnimation.setValue(1.0);
+		profileSpring.reset(1.0F);
 		setCanClose(true);
 	}
 	@Override
@@ -70,8 +66,8 @@ public class ProfileCategory extends Category {
 	public void drawScreen(int mouseX, int mouseY, float partialTicks) {
 		Soar instance = Soar.getInstance();
 		NanoVGManager nvg = instance.getNanoVGManager();
-		profileAnimation.setDirection(openProfile ? Direction.BACKWARDS : Direction.FORWARDS);
-		if(profileAnimation.isDone(Direction.FORWARDS)) {
+		float profileProgress = profileSpring.update(openProfile ? 0.0F : 1.0F);
+		if(!openProfile && profileProgress >= 0.999F) {
 			nameBox.setText("");
 			serverIpBox.setText("");
 			setCanClose(true);
@@ -84,9 +80,9 @@ public class ProfileCategory extends Category {
 		// 现在它只安静待在原地，由第二层的整页不透明底色把它盖住。
 		drawBrowser(mouseX, mouseY, partialTicks);
 		// 第二层（新增配置）只做位移动画：从右侧滑入盖住第一层。
-		if(openProfile || !profileAnimation.isDone(Direction.FORWARDS)) {
+		if(openProfile || profileProgress > 0.0001F) {
 			nvg.save();
-			nvg.translate((float) profileAnimation.getValue() * getWidth(), 0);
+			nvg.translate(profileProgress * getWidth(), 0);
 			drawAddProfile(mouseX, mouseY, partialTicks);
 			nvg.restore();
 		}
@@ -287,9 +283,6 @@ public class ProfileCategory extends Category {
 		Soar instance = Soar.getInstance();
 		ProfileManager profileManager = instance.getProfileManager();
 		if(openProfile) {
-			if(!profileAnimation.isDone(Direction.BACKWARDS)) {
-				return;
-			}
 			if(mouseButton == 3) {
 				openProfile = false;
 				return;
@@ -303,6 +296,9 @@ public class ProfileCategory extends Category {
 			float panelHeight = getHeight() - 16F;
 			if(MouseUtils.isInside(mouseX, mouseY, panelX + 8F, panelY + 8F, 34F, 34F)) {
 				openProfile = false;
+				return;
+			}
+			if(profileSpring.getValue() > 0.05F) {
 				return;
 			}
 			float iconX = 0;
@@ -326,7 +322,7 @@ public class ProfileCategory extends Category {
 			}
 			return;
 		}
-		if(mouseButton != 0 || !profileAnimation.isDone(Direction.FORWARDS)) {
+		if(mouseButton != 0 || profileSpring.getValue() < 0.999F) {
 			return;
 		}
 		NanoVGManager nvg = instance.getNanoVGManager();
@@ -364,7 +360,6 @@ public class ProfileCategory extends Category {
 				if(p.getId() == 999) {
 					openProfile = true;
 					setCanClose(false);
-					profileAnimation.setDirection(Direction.BACKWARDS);
 					return;
 				}
 				if(favorite) {

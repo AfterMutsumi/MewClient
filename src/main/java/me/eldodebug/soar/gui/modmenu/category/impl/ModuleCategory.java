@@ -397,6 +397,13 @@ public class ModuleCategory extends Category {
 					if(prev != null) {
 						// 已在列表里的功能：从原来的位置直接飞到新排名位置（命中项飞到最前，其它项顺次让位）。
 						sx = prev[0]; sy = prev[1]; a0 = 1F; delay = 0L;
+						if(Math.abs(sx - cardX) < 0.5F && Math.abs(sy - cardY) < 0.5F) {
+							// 清空后再次搜索同一个词时命中项可能本来就在第一位，补一段落位飞入，避免看起来硬切。
+							int h = Math.abs((m.getNameKey() + "|" + m.getName()).hashCode());
+							sx = cardX + (((h % 5) - 2) * 9F);
+							sy = cardY + 24F + (h % 3) * 8F;
+							a0 = 0F;
+						}
 					} else {
 						// 新进入搜索结果的功能：按排名逐层延迟，从不同方向/偏下位置飞入。
 						int h = Math.abs((m.getNameKey() + "|" + m.getName()).hashCode());

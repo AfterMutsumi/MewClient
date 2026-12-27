@@ -25,6 +25,7 @@ import me.eldodebug.soar.management.account.microsoft.MicrosoftAuthentication;
 import me.eldodebug.soar.management.account.microsoft.MicrosoftBrowserAuth;
 import me.eldodebug.soar.management.file.FileManager;
 import me.eldodebug.soar.management.language.TranslateText;
+import me.eldodebug.soar.management.language.UiText;
 import me.eldodebug.soar.management.nanovg.NanoVGManager;
 import me.eldodebug.soar.management.nanovg.font.Fonts;
 import me.eldodebug.soar.management.nanovg.font.Icon;
@@ -184,19 +185,19 @@ public class AccountScene extends MainMenuScene {
 		MicrosoftAuthentication authenticator = instance.getAccountManager().getAuthenticator();
 
 		if(browserAuth != null && browserAuth.getState() == MicrosoftBrowserAuth.State.WAITING) {
-			return "等待浏览器授权…";
+			return UiText.get("ui.account.waiting_browser", "等待浏览器授权…");
 		}
 
 		if(browserAuth != null && browserAuth.getState() == MicrosoftBrowserAuth.State.EXCHANGING) {
-			return "正在校验账户…";
+			return UiText.get("ui.account.verifying", "正在校验账户…");
 		}
 
 		if("working".equals(authenticator.getLoginState())) {
-			return "正在获取游戏档案…";
+			return UiText.get("ui.account.fetching_profile", "正在获取游戏档案…");
 		}
 
 		if("failed".equals(authenticator.getLoginState())) {
-			return "登录失败，点击重试";
+			return UiText.get("ui.account.login_failed", "登录失败，点击重试");
 		}
 
 		return TranslateText.MICROSOFT_LOGIN.getText();
@@ -207,23 +208,23 @@ public class AccountScene extends MainMenuScene {
 		MicrosoftAuthentication authenticator = instance.getAccountManager().getAuthenticator();
 
 		if(browserAuth != null && browserAuth.getState() == MicrosoftBrowserAuth.State.WAITING) {
-			return "在打开的网页里登录，完成后会自动返回，点这里可复制链接";
+			return UiText.get("ui.account.browser_hint", "在打开的网页里登录，完成后会自动返回，点这里可复制链接");
 		}
 
 		if(browserAuth != null && browserAuth.getState() == MicrosoftBrowserAuth.State.EXCHANGING) {
-			return "浏览器已返回，正在换取游戏凭证";
+			return UiText.get("ui.account.browser_returned", "浏览器已返回，正在换取游戏凭证");
 		}
 
 		if("working".equals(authenticator.getLoginState())) {
-			return "正在用 Xbox Live 和 Minecraft 服务确认身份";
+			return UiText.get("ui.account.confirming", "正在用 Xbox Live 和 Minecraft 服务确认身份");
 		}
 
 		if("failed".equals(authenticator.getLoginState())) {
 			String message = authenticator.getLoginMessage();
-			return message == null || message.isEmpty() ? "请重试" : message;
+			return message == null || message.isEmpty() ? UiText.get("ui.account.retry", "请重试") : message;
 		}
 
-		return "用系统浏览器完成授权，不需要在游戏里打开网页";
+		return UiText.get("ui.account.browser_default", "用系统浏览器完成授权，不需要在游戏里打开网页");
 	}
 
 	@Override

@@ -11,6 +11,7 @@ import me.eldodebug.soar.logger.SoarLogger;
 public class LanguageManager {
 
 	private HashMap<String, String> translateMap = new HashMap<String, String>();
+	private HashMap<String, String> fallbackEnglish = new HashMap<String, String>();
 	
 	private Language currentLanguage;
 	
@@ -57,6 +58,19 @@ public class LanguageManager {
 		} catch(Exception e) {
 			SoarLogger.error("Failed to load translate", e);
 		}
+	}
+
+	/** Arbitrary UI key lookup (used by hardcoded-free UI strings); falls back to English, then to the supplied default. */
+	public String get(String key) {
+		String value = this.translateMap.get(key);
+		if(value != null && !value.isEmpty()) {
+			return value;
+		}
+		value = this.fallbackEnglish.get(key);
+		if(value != null && !value.isEmpty()) {
+			return value;
+		}
+		return null;
 	}
 
 	public Language getCurrentLanguage() {

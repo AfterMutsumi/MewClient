@@ -15,9 +15,7 @@ import me.eldodebug.soar.management.language.TranslateText;
 import me.eldodebug.soar.management.nanovg.NanoVGManager;
 import me.eldodebug.soar.management.nanovg.font.Fonts;
 import me.eldodebug.soar.management.nanovg.font.Icon;
-import me.eldodebug.soar.utils.animation.normal.Animation;
-import me.eldodebug.soar.utils.animation.normal.Direction;
-import me.eldodebug.soar.utils.animation.normal.other.EaseOutCubicAnimation;
+import me.eldodebug.soar.utils.animation.simple.SpringProgress;
 import me.eldodebug.soar.utils.mouse.MouseUtils;
 
 public class SettingCategory extends Category {
@@ -27,7 +25,8 @@ public class SettingCategory extends Category {
 	private static final float CARD_GAP = 10F;
 	private static final float SCENE_OFFSET = 60F;
 
-	private Animation sceneAnimation;
+	private final SpringProgress sceneSpring = new SpringProgress(1.0F);
+	private boolean sceneOpen;
 
 	private ArrayList<SettingScene> scenes = new ArrayList<SettingScene>();
 	private SettingScene currentScene;
@@ -41,8 +40,8 @@ public class SettingCategory extends Category {
 
 	@Override
 	public void initGui() {
-		sceneAnimation = new EaseOutCubicAnimation(600, 1.0);
-		sceneAnimation.setValue(1.0);
+		sceneSpring.reset(1.0F);
+		sceneOpen = false;
 
 		for(SettingScene scene : scenes) {
 			scene.initGui();
@@ -52,8 +51,8 @@ public class SettingCategory extends Category {
 	@Override
 	public void initCategory() {
 		// 滚动位置由 GuiModMenu 按分类记忆并恢复
-		sceneAnimation = new EaseOutCubicAnimation(600, 1.0);
-		sceneAnimation.setValue(1.0);
+		sceneSpring.reset(1.0F);
+		sceneOpen = false;
 		currentScene = null;
 		setCanClose(true);
 	}
@@ -69,14 +68,15 @@ public class SettingCategory extends Category {
 		Soar instance = Soar.getInstance();
 		NanoVGManager nvg = instance.getNanoVGManager();
 
-		if(sceneAnimation.isDone(Direction.FORWARDS)) {
+		float sceneProgress = sceneSpring.update(sceneOpen ? 0.0F : 1.0F);
+		if(!sceneOpen && currentScene != null && sceneProgress >= 0.999F) {
 			currentScene = null;
 			setCanClose(true);
 		}
 
 		// Settings browser
 		nvg.save();
-		nvg.translate(-(1.0F - (float) sceneAnimation.getValue()) * getWidth(), 0);
+		nvg.translate(-(1.0F - sceneProgress) * getWidth(), 0);
 
 		float offsetY = getY() + 10F;
 
@@ -109,7 +109,7 @@ public class SettingCategory extends Category {
 
 		// Scene page
 		nvg.save();
-		nvg.translate((float) sceneAnimation.getValue() * getWidth(), 0);
+		nvg.translate(sceneProgress * getWidth(), 0);
 
 		if(currentScene != null) {
 
@@ -141,7 +141,7 @@ public class SettingCategory extends Category {
 
 		if(currentScene != null) {
 
-			if(!sceneAnimation.isDone(Direction.BACKWARDS)) {
+			if(!sceneOpen) {
 				return;
 			}
 
@@ -149,7 +149,11 @@ public class SettingCategory extends Category {
 			float headerY = getY() + 8F;
 
 			if(mouseButton == 3 || (mouseButton == 0 && MouseUtils.isInside(mouseX, mouseY, headerX + 6F, headerY + 6F, 32F, 32F))) {
-				sceneAnimation.setDirection(Direction.FORWARDS);
+				sceneOpen = false;
+				return;
+			}
+
+			if(sceneSpring.getValue() > 0.05F) {
 				return;
 			}
 
@@ -157,7 +161,7 @@ public class SettingCategory extends Category {
 			return;
 		}
 
-		if(mouseButton != 0 || !sceneAnimation.isDone(Direction.FORWARDS)) {
+		if(mouseButton != 0 || sceneSpring.getValue() < 0.999F) {
 			return;
 		}
 
@@ -170,8 +174,8 @@ public class SettingCategory extends Category {
 
 			if(MouseUtils.isInside(mouseX, mouseY, cardX, offsetY, cardWidth, CARD_HEIGHT)) {
 				currentScene = scene;
+				sceneOpen = true;
 				setCanClose(false);
-				sceneAnimation.setDirection(Direction.BACKWARDS);
 				return;
 			}
 
@@ -182,7 +186,7 @@ public class SettingCategory extends Category {
 	@Override
 	public void mouseReleased(int mouseX, int mouseY, int mouseButton) {
 
-		if(currentScene != null && sceneAnimation.isDone(Direction.BACKWARDS)) {
+		if(currentScene != null && sceneOpen && sceneSpring.getValue() <= 0.05F) {
 			currentScene.mouseReleased(mouseX, mouseY, mouseButton);
 		}
 	}
@@ -195,7 +199,13 @@ public class SettingCategory extends Category {
 		}
 
 		if(keyCode == Keyboard.KEY_ESCAPE) {
-			sceneAnimation.setDirection(Direction.FORWARDS);
+			if(sceneOpen) {
+				sceneOpen = false;
+			}
+			return;
+		}
+
+		if(!sceneOpen || sceneSpring.getValue() > 0.05F) {
 			return;
 		}
 

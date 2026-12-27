@@ -171,8 +171,12 @@ public final class KawaseBlur {
 			"            float localBlur = clamp(uBlurMin + uBlurRange * blurT, 0.0, 1.0);\n" +
 			"            vec3 mildBlur = texture2D(uBlurMild, uv).rgb;\n" +
 			"            vec3 base = mix(mildBlur, blurred.rgb, localBlur);\n" +
-			"            // 保色高光保护的压暗：直接乘 RGB 容易把暗部压脏，这里加回少量自色高光，保持通透。\n" +
-			"            vec3 frosted = base * (1.0 - localDim) + base * base * (localDim * 0.16);\n" +
+			"            // 亚克力贴膜：不直接对模糊背景做 RGB 乘暗；把一层半透明冷色亚克力膜叠在干净模糊层上，再回补被膜混淡的彩度。\n" +
+			"            vec3 filmColor = vec3(0.10, 0.135, 0.19);\n" +
+			"            vec3 filmMixed = mix(base, filmColor, clamp(localDim, 0.0, 1.0));\n" +
+			"            float filmLum = dot(filmMixed, vec3(0.2126, 0.7152, 0.0722));\n" +
+			"            float filmChroma = 1.0 + clamp(localDim, 0.0, 1.0) * 0.75;\n" +
+			"            vec3 frosted = clamp(mix(vec3(filmLum), filmMixed, filmChroma), 0.0, 1.0);\n" +
 			"            gl_FragColor = vec4(mix(sharp.rgb, frosted, cov), 1.0);\n" +
 			"            return;\n" +
 			"        }\n" +

@@ -14,6 +14,7 @@ import me.eldodebug.soar.gui.modmenu.category.Category;
 import me.eldodebug.soar.integration.dango.DangoMusicApi;
 import me.eldodebug.soar.management.color.AccentColor;
 import me.eldodebug.soar.management.language.TranslateText;
+import me.eldodebug.soar.management.language.UiText;
 import me.eldodebug.soar.management.mods.impl.GlobalSettingsMod;
 import me.eldodebug.soar.management.music.Music;
 import me.eldodebug.soar.management.music.MusicManager;
@@ -570,8 +571,8 @@ public class MusicCategory extends Category {
 		// ── 上半：精简内置音乐软件 · 发现歌单 ──────────────────────────
 		nvg.drawRoundedRect(x, y, w, topH, 16F, ModMenuTheme.surfaceContainer());
 		nvg.drawOutlineRoundedRect(x, y, w, topH, 16F, 1F, ModMenuTheme.outlineVariant());
-		nvg.drawText("内置音乐 · 发现", x + 16F, y + 11F, ModMenuTheme.onSurface(), 11.5F, Fonts.DEMIBOLD);
-		String srcLine = dango ? "DangoMusic · 网易云" : "本地音乐";
+		nvg.drawText(UiText.get("ui.music.discover_title", "内置音乐 · 发现"), x + 16F, y + 11F, ModMenuTheme.onSurface(), 11.5F, Fonts.DEMIBOLD);
+		String srcLine = dango ? UiText.get("ui.music.source_netease", "DangoMusic · 网易云") : UiText.get("ui.music.source_local", "本地音乐");
 		nvg.drawText(srcLine, x + w - 16F - nvg.getTextWidth(srcLine, 8.5F, Fonts.REGULAR), y + 14F, ModMenuTheme.onSurfaceVariant(), 8.5F, Fonts.REGULAR);
 		java.util.List<Object> rec = DangoMusicApi.isAvailable() ? DangoMusicApi.recommendedPlaylists() : java.util.Collections.emptyList();
 		if(rec == null || rec.isEmpty()) rec = DangoMusicApi.isAvailable() ? DangoMusicApi.chartPlaylists() : java.util.Collections.emptyList();
@@ -579,7 +580,7 @@ public class MusicCategory extends Category {
 		int cols = Math.max(1, Math.min(4, rec == null ? 0 : rec.size()));
 		float tileW = cols == 0 ? innerW : (innerW - gap * (cols - 1)) / cols;
 		if(rec == null || rec.isEmpty()) {
-			nvg.drawCenteredTextMid(dango ? "正在加载推荐歌单…" : "切换到 DangoMusic 后可在这里直接选歌", x + w / 2F, y + 80F, ModMenuTheme.onSurfaceVariant(), 9.5F, Fonts.REGULAR);
+			nvg.drawCenteredTextMid(dango ? UiText.get("ui.music.loading_playlists", "正在加载推荐歌单…") : UiText.get("ui.music.switch_dango_hint", "切换到 DangoMusic 后可在这里直接选歌"), x + w / 2F, y + 80F, ModMenuTheme.onSurfaceVariant(), 9.5F, Fonts.REGULAR);
 		}else {
 			for(int i = 0; i < cols; i++) {
 				Object pl = rec.get(i);
@@ -590,8 +591,8 @@ public class MusicCategory extends Category {
 				ResourceLocation cv = DangoMusicApi.coverOfPlaylist(pl);
 				if(cv != null) nvg.drawRoundedTexture(cv, tx, ty, cs, cs, 10F);
 				else { nvg.drawGradientRoundedRect(tx, ty, cs, cs, 10F, ModMenuTheme.primaryContainer(), ModMenuTheme.surfaceContainerHighest()); nvg.drawCenteredTextMid(Icon.MUSIC, tx + cs / 2F, ty + cs / 2F, ModMenuTheme.onPrimaryContainer(), 24F, Fonts.ICON); }
-				String nm = DangoMusicApi.playlistNameOf(pl); if(nm == null || nm.isEmpty()) nm = "歌单";
-				nvg.drawText(nvg.getLimitText(String.valueOf(DangoMusicApi.playlistTrackCount(pl)) + " 首", 8F, Fonts.REGULAR, tileW - cs - 10F), tx + cs + 8F, ty + 4F, ModMenuTheme.onSurfaceVariant(), 8F, Fonts.REGULAR);
+				String nm = DangoMusicApi.playlistNameOf(pl); if(nm == null || nm.isEmpty()) nm = UiText.get("ui.music.playlist", "歌单");
+				nvg.drawText(nvg.getLimitText(String.valueOf(DangoMusicApi.playlistTrackCount(pl)) + UiText.get("ui.music.track_count_suffix", " 首"), 8F, Fonts.REGULAR, tileW - cs - 10F), tx + cs + 8F, ty + 4F, ModMenuTheme.onSurfaceVariant(), 8F, Fonts.REGULAR);
 				// 窄卡片里歌名放在封面下方一行
 				nvg.drawText(nvg.getLimitText(nm, 9F, Fonts.MEDIUM, tileW), tx, ty + 72F, ModMenuTheme.onSurface(), 9F, Fonts.MEDIUM);
 			}
@@ -615,18 +616,18 @@ public class MusicCategory extends Category {
 		else if(!dango && local != null && local.getIcon() != null) nvg.drawRoundedImage(local.getIcon(), cx, cy, cs, cs, 12F);
 		else { nvg.drawGradientRoundedRect(cx, cy, cs, cs, 12F, ModMenuTheme.primaryContainer(), ModMenuTheme.surfaceContainerHighest()); nvg.drawCenteredTextMid(Icon.MUSIC, cx + cs / 2F, cy + cs / 2F, ModMenuTheme.onPrimaryContainer(), 30F, Fonts.ICON); }
 		float tx = cx + cs + 14F, tw = Math.max(90F, x + leftW - tx - 14F);
-		String title = has ? (dango ? DangoMusicApi.nameOf(dt) : local.getName()) : "没有正在播放";
-		String artist = has ? (dango ? DangoMusicApi.artistsOf(dt) : "本地音乐") : "从上方选一个歌单开始";
-		if(title == null || title.isEmpty()) title = "未知歌曲";
-		if(artist == null || artist.isEmpty()) artist = "未知歌手";
+		String title = has ? (dango ? DangoMusicApi.nameOf(dt) : local.getName()) : UiText.get("ui.music.nothing_playing", "没有正在播放");
+		String artist = has ? (dango ? DangoMusicApi.artistsOf(dt) : UiText.get("ui.music.source_local", "本地音乐")) : UiText.get("ui.music.pick_playlist_hint", "从上方选一个歌单开始");
+		if(title == null || title.isEmpty()) title = UiText.get("ui.music.unknown_song", "未知歌曲");
+		if(artist == null || artist.isEmpty()) artist = UiText.get("ui.music.unknown_artist", "未知歌手");
 		nvg.drawText(nvg.getLimitText(title, 14F, Fonts.DEMIBOLD, tw), tx, cy, ModMenuTheme.onSurface(), 14F, Fonts.DEMIBOLD);
 		nvg.drawText(nvg.getLimitText(artist, 9.5F, Fonts.REGULAR, tw), tx, cy + 23F, ModMenuTheme.onSurfaceVariant(), 9.5F, Fonts.REGULAR);
-		String tag = dango ? "网易云 · DangoMusic" : "本地音乐";
+		String tag = dango ? UiText.get("ui.music.tag_netease", "网易云 · DangoMusic") : UiText.get("ui.music.source_local", "本地音乐");
 		float tagW = nvg.getTextWidth(tag, 8F, Fonts.MEDIUM) + 18F;
 		nvg.drawRoundedRect(tx, cy + 43F, tagW, 18F, 9F, ModMenuTheme.primaryContainer());
 		nvg.drawCenteredTextMid(tag, tx + tagW / 2F, cy + 52F, ModMenuTheme.onPrimaryContainer(), 8F, Fonts.MEDIUM);
 		if(dango && DangoMusicApi.isShuffle()) {
-			nvg.drawText("随机播放", tx + tagW + 6F, cy + 47F, ModMenuTheme.onSurfaceVariant(), 8F, Fonts.REGULAR);
+			nvg.drawText(UiText.get("ui.music.shuffle_play", "随机播放"), tx + tagW + 6F, cy + 47F, ModMenuTheme.onSurfaceVariant(), 8F, Fonts.REGULAR);
 		}
 		// 进度
 		long total = playerTotalMs(dango, mm);
@@ -660,10 +661,10 @@ public class MusicCategory extends Category {
 		nvg.drawRoundedRect(rx, y2, rightW, bottomH, 16F, ModMenuTheme.surfaceContainerLow());
 		nvg.drawOutlineRoundedRect(rx, y2, rightW, bottomH, 16F, 1F, ModMenuTheme.outlineVariant());
 		java.util.List<Object> q = DangoMusicApi.isAvailable() ? DangoMusicApi.queue() : java.util.Collections.emptyList();
-		nvg.drawText("播放队列", rx + 16F, y2 + 11F, ModMenuTheme.onSurface(), 11F, Fonts.DEMIBOLD);
-		String qc = q.isEmpty() ? "空" : ((DangoMusicApi.queueIndex() + 1) + " / " + q.size());
+		nvg.drawText(UiText.get("ui.music.queue_title", "播放队列"), rx + 16F, y2 + 11F, ModMenuTheme.onSurface(), 11F, Fonts.DEMIBOLD);
+		String qc = q.isEmpty() ? UiText.get("ui.music.queue_empty_short", "空") : ((DangoMusicApi.queueIndex() + 1) + " / " + q.size());
 		nvg.drawText(qc, rx + rightW - 16F - nvg.getTextWidth(qc, 8.5F, Fonts.REGULAR), y2 + 13F, ModMenuTheme.onSurfaceVariant(), 8.5F, Fonts.REGULAR);
-		if(q.isEmpty()) nvg.drawText("队列里还没有歌曲，点上方歌单即可播放", rx + 16F, y2 + 36F, ModMenuTheme.onSurfaceVariant(), 9F, Fonts.REGULAR);
+		if(q.isEmpty()) nvg.drawText(UiText.get("ui.music.queue_empty_hint", "队列里还没有歌曲，点上方歌单即可播放"), rx + 16F, y2 + 36F, ModMenuTheme.onSurfaceVariant(), 9F, Fonts.REGULAR);
 		else {
 			int idx = DangoMusicApi.queueIndex();
 			int rows = Math.min(3, Math.max(1, (int) ((bottomH - 104F) / 22F)));
@@ -679,13 +680,13 @@ public class MusicCategory extends Category {
 		boolean logged = DangoMusicApi.isNeteaseLoggedIn();
 		String nick = DangoMusicApi.neteaseNickname();
 		if(logged) {
-			String ac = "已登录网易云 · " + (nick == null || nick.isEmpty() ? "账号" : nick);
+			String ac = UiText.get("ui.music.logged_in_prefix", "已登录网易云 · ") + (nick == null || nick.isEmpty() ? UiText.get("ui.music.account_fallback", "账号") : nick);
 			nvg.drawText(nvg.getLimitText(ac, 8.5F, Fonts.REGULAR, rightW - 32F), rx + 16F, y2 + bottomH - 24F, ModMenuTheme.onSurfaceVariant(), 8.5F, Fonts.REGULAR);
 		}else {
 			float bw = rightW - 32F, bh = 28F, bx = rx + 16F, by = y2 + bottomH - bh - 10F;
 			boolean hov = MouseUtils.isInside(mouseX, mouseY, bx, by, bw, bh);
 			nvg.drawRoundedRect(bx, by, bw, bh, 14F, hov ? ModMenuTheme.primary() : ModMenuTheme.primaryContainer());
-			nvg.drawCenteredTextMid("未登录 · 扫码登录网易云音乐", bx + bw / 2F, by + bh / 2F, hov ? Color.WHITE : ModMenuTheme.onPrimaryContainer(), 9.5F, Fonts.MEDIUM);
+			nvg.drawCenteredTextMid(UiText.get("ui.music.login_button", "未登录 · 扫码登录网易云音乐"), bx + bw / 2F, by + bh / 2F, hov ? Color.WHITE : ModMenuTheme.onPrimaryContainer(), 9.5F, Fonts.MEDIUM);
 		}
 	}
 	private boolean handleNowOverviewClick(int mouseX, int mouseY, float listTop, MusicManager mm) {
@@ -748,11 +749,11 @@ public class MusicCategory extends Category {
 		float h = Math.max(180F, Math.min(222F, getY() + getHeight() - 12F - y));
 		nvg.drawRoundedRect(x, y, w, h, 16F, ModMenuTheme.surfaceContainer());
 		nvg.drawOutlineRoundedRect(x, y, w, h, 16F, 1F, ModMenuTheme.outlineVariant());
-		nvg.drawText("一起听 · Listen Together", x + 22F, y + 16F, ModMenuTheme.onSurface(), 15F, Fonts.DEMIBOLD);
-		nvg.drawText("创建或加入房间，与好友同步播放同一首歌（需要网易云登录）", x + 22F, y + 42F, ModMenuTheme.onSurfaceVariant(), 9.5F, Fonts.REGULAR);
+		nvg.drawText(UiText.get("ui.music.party_title", "一起听 · Listen Together"), x + 22F, y + 16F, ModMenuTheme.onSurface(), 15F, Fonts.DEMIBOLD);
+		nvg.drawText(UiText.get("ui.music.party_subtitle", "创建或加入房间，与好友同步播放同一首歌（需要网易云登录）"), x + 22F, y + 42F, ModMenuTheme.onSurfaceVariant(), 9.5F, Fonts.REGULAR);
 		float bx1 = x + 22F, bx2 = x + 174F, by = y + h - 52F, bw = 142F, bw2 = 174F, bh = 34F;
 		if(!DangoMusicApi.isPartyAvailable()) {
-			nvg.drawText("当前 DangoMusic 版本不支持一起听", x + 22F, y + 86F, ModMenuTheme.onSurfaceVariant(), 10F, Fonts.REGULAR);
+			nvg.drawText(UiText.get("ui.music.party_unsupported", "当前 DangoMusic 版本不支持一起听"), x + 22F, y + 86F, ModMenuTheme.onSurfaceVariant(), 10F, Fonts.REGULAR);
 			return;
 		}
 		String role = DangoMusicApi.partyRole(), code = DangoMusicApi.partyCode();
@@ -760,27 +761,27 @@ public class MusicCategory extends Category {
 		if(!inRoom) {
 			String status = DangoMusicApi.partyStatus();
 			nvg.drawRoundedRect(x + 22F, y + 70F, w - 44F, 44F, 12F, ModMenuTheme.surfaceContainerLow());
-			nvg.drawText("还没有加入一起听房间", x + 36F, y + 80F, ModMenuTheme.onSurface(), 11F, Fonts.MEDIUM);
-			nvg.drawText(status == null || status.isEmpty() ? "创建新房间，或复制好友的房间码后点右侧加入" : nvg.getLimitText(status, 9F, Fonts.REGULAR, w - 76F), x + 36F, y + 98F, ModMenuTheme.onSurfaceVariant(), 9F, Fonts.REGULAR);
+			nvg.drawText(UiText.get("ui.music.party_no_room", "还没有加入一起听房间"), x + 36F, y + 80F, ModMenuTheme.onSurface(), 11F, Fonts.MEDIUM);
+			nvg.drawText(status == null || status.isEmpty() ? UiText.get("ui.music.party_no_room_hint", "创建新房间，或复制好友的房间码后点右侧加入") : nvg.getLimitText(status, 9F, Fonts.REGULAR, w - 76F), x + 36F, y + 98F, ModMenuTheme.onSurfaceVariant(), 9F, Fonts.REGULAR);
 			boolean h1 = MouseUtils.isInside(mouseX, mouseY, bx1, by, bw, bh), h2 = MouseUtils.isInside(mouseX, mouseY, bx2, by, bw2, bh);
 			AccentColor ac = Soar.getInstance().getColorManager().getCurrentColor();
 			nvg.drawGradientRoundedRect(bx1, by, bw, bh, 17F, DangoMusicApi.isPartyBusy() ? ModMenuTheme.surfaceContainerHighest() : ac.getColor1(), DangoMusicApi.isPartyBusy() ? ModMenuTheme.surfaceContainerHighest() : ac.getColor2());
-			nvg.drawCenteredTextMid(DangoMusicApi.isPartyBusy() ? "处理中…" : "创建房间", bx1 + bw / 2F, by + bh / 2F, Color.WHITE, 10F, Fonts.DEMIBOLD);
+			nvg.drawCenteredTextMid(DangoMusicApi.isPartyBusy() ? UiText.get("ui.music.party_processing", "处理中…") : UiText.get("ui.music.party_create", "创建房间"), bx1 + bw / 2F, by + bh / 2F, Color.WHITE, 10F, Fonts.DEMIBOLD);
 			nvg.drawRoundedRect(bx2, by, bw2, bh, 17F, h2 ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.primaryContainer());
-			nvg.drawCenteredTextMid("从剪贴板加入房间", bx2 + bw2 / 2F, by + bh / 2F, h2 ? ModMenuTheme.onSurface() : ModMenuTheme.onPrimaryContainer(), 10F, Fonts.DEMIBOLD);
+			nvg.drawCenteredTextMid(UiText.get("ui.music.party_join_clipboard", "从剪贴板加入房间"), bx2 + bw2 / 2F, by + bh / 2F, h2 ? ModMenuTheme.onSurface() : ModMenuTheme.onPrimaryContainer(), 10F, Fonts.DEMIBOLD);
 		}else {
 			nvg.drawRoundedRect(x + 22F, y + 70F, w - 44F, 74F, 12F, ModMenuTheme.surfaceContainerLow());
-			nvg.drawText("房间码", x + 36F, y + 82F, ModMenuTheme.onSurfaceVariant(), 9F, Fonts.REGULAR);
+			nvg.drawText(UiText.get("ui.music.party_room_code", "房间码"), x + 36F, y + 82F, ModMenuTheme.onSurfaceVariant(), 9F, Fonts.REGULAR);
 			nvg.drawText(code, x + 36F, y + 98F, ModMenuTheme.primary(), 22F, Fonts.DEMIBOLD);
-			String info = (role.equals("HOST") ? "你是房主" : "正在跟随房主") + (DangoMusicApi.partyHost().isEmpty() ? "" : " · " + DangoMusicApi.partyHost()) + " · " + DangoMusicApi.partyMemberCount() + " 人在房间";
+			String info = (role.equals("HOST") ? UiText.get("ui.music.party_host", "你是房主") : UiText.get("ui.music.party_following", "正在跟随房主")) + (DangoMusicApi.partyHost().isEmpty() ? "" : " · " + DangoMusicApi.partyHost()) + " · " + DangoMusicApi.partyMemberCount() + UiText.get("ui.music.party_people_suffix", " 人在房间");
 			nvg.drawText(nvg.getLimitText(info, 9.5F, Fonts.MEDIUM, w - 340F), x + 230F, y + 86F, ModMenuTheme.onSurface(), 9.5F, Fonts.MEDIUM);
 			String status = DangoMusicApi.partyStatus();
-			nvg.drawText(nvg.getLimitText(status == null || status.isEmpty() ? "已连接" : status, 9F, Fonts.REGULAR, w - 340F), x + 230F, y + 108F, ModMenuTheme.onSurfaceVariant(), 9F, Fonts.REGULAR);
+			nvg.drawText(nvg.getLimitText(status == null || status.isEmpty() ? UiText.get("ui.music.party_connected", "已连接") : status, 9F, Fonts.REGULAR, w - 340F), x + 230F, y + 108F, ModMenuTheme.onSurfaceVariant(), 9F, Fonts.REGULAR);
 			boolean h1 = MouseUtils.isInside(mouseX, mouseY, bx1, by, bw, bh), h2 = MouseUtils.isInside(mouseX, mouseY, bx2, by, bw2, bh);
 			nvg.drawRoundedRect(bx1, by, bw, bh, 17F, h1 ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.primaryContainer());
-			nvg.drawCenteredTextMid("同步进度", bx1 + bw / 2F, by + bh / 2F, h1 ? ModMenuTheme.onSurface() : ModMenuTheme.onPrimaryContainer(), 10F, Fonts.DEMIBOLD);
+			nvg.drawCenteredTextMid(UiText.get("ui.music.party_sync", "同步进度"), bx1 + bw / 2F, by + bh / 2F, h1 ? ModMenuTheme.onSurface() : ModMenuTheme.onPrimaryContainer(), 10F, Fonts.DEMIBOLD);
 			nvg.drawRoundedRect(bx2, by, bw2, bh, 17F, h2 ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow());
-			nvg.drawCenteredTextMid("离开房间", bx2 + bw2 / 2F, by + bh / 2F, ModMenuTheme.onSurface(), 10F, Fonts.DEMIBOLD);
+			nvg.drawCenteredTextMid(UiText.get("ui.music.party_leave", "离开房间"), bx2 + bw2 / 2F, by + bh / 2F, ModMenuTheme.onSurface(), 10F, Fonts.DEMIBOLD);
 		}
 	}
 
@@ -1346,7 +1347,7 @@ public class MusicCategory extends Category {
 		nvg.drawShadow(x, y, w, h, 18F, 18);
 		nvg.drawRoundedRect(x, y, w, h, 18F, ModMenuTheme.surfaceContainerHighest());
 		nvg.drawOutlineRoundedRect(x, y, w, h, 18F, 1F, ModMenuTheme.outlineVariant());
-		nvg.drawText("扫码登录网易云音乐", x + 22F, y + 18F, ModMenuTheme.onSurface(), 15F, Fonts.DEMIBOLD);
+		nvg.drawText(UiText.get("ui.music.qr_title", "扫码登录网易云音乐"), x + 22F, y + 18F, ModMenuTheme.onSurface(), 15F, Fonts.DEMIBOLD);
 		boolean closeHover = MouseUtils.isInside(mouseX, mouseY, x + w - 40F, y + 12F, 28F, 28F);
 		nvg.drawRoundedRect(x + w - 40F, y + 12F, 28F, 28F, 14F, closeHover ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow());
 		nvg.drawCenteredTextMid("×", x + w - 26F, y + 26F, ModMenuTheme.onSurfaceVariant(), 17F, Fonts.REGULAR);
@@ -1362,24 +1363,24 @@ public class MusicCategory extends Category {
 			nvg.restore();
 		}else {
 			nvg.drawCenteredTextMid(st.equals("SUCCESS") ? Icon.CHECK : Icon.FILE, qx + qs / 2F, qy + qs / 2F - 12F, ModMenuTheme.onSurfaceVariant(), 40F, Fonts.ICON);
-			nvg.drawCenteredTextMid(st.equals("SUCCESS") ? "登录成功" : "正在获取二维码…", qx + qs / 2F, qy + qs / 2F + 26F, ModMenuTheme.onSurfaceVariant(), 10.5F, Fonts.MEDIUM);
+			nvg.drawCenteredTextMid(st.equals("SUCCESS") ? UiText.get("ui.music.qr_login_success", "登录成功") : UiText.get("ui.music.qr_loading", "正在获取二维码…"), qx + qs / 2F, qy + qs / 2F + 26F, ModMenuTheme.onSurfaceVariant(), 10.5F, Fonts.MEDIUM);
 		}
 		String msg, sub = null;
-		if(st.equals("WAITING")) { msg = "请打开网易云音乐 App 扫一扫"; }
-		else if(st.equals("SCANNED")) { msg = "已扫码，请在手机上确认登录"; }
-		else if(st.equals("SUCCESS")) { msg = "登录成功，正在刷新歌单…"; }
-		else if(st.equals("EXPIRED")) { msg = "二维码已过期"; sub = "点击下方按钮刷新二维码"; }
-		else if(st.equals("LOADING") || st.equals("IDLE")) { msg = "正在获取登录二维码…"; }
-		else { msg = "获取二维码失败"; sub = "请检查网络后重试"; }
+		if(st.equals("WAITING")) { msg = UiText.get("ui.music.qr_waiting", "请打开网易云音乐 App 扫一扫"); }
+		else if(st.equals("SCANNED")) { msg = UiText.get("ui.music.qr_scanned", "已扫码，请在手机上确认登录"); }
+		else if(st.equals("SUCCESS")) { msg = UiText.get("ui.music.qr_success_refresh", "登录成功，正在刷新歌单…"); }
+		else if(st.equals("EXPIRED")) { msg = UiText.get("ui.music.qr_expired", "二维码已过期"); sub = UiText.get("ui.music.qr_expired_sub", "点击下方按钮刷新二维码"); }
+		else if(st.equals("LOADING") || st.equals("IDLE")) { msg = UiText.get("ui.music.qr_fetching", "正在获取登录二维码…"); }
+		else { msg = UiText.get("ui.music.qr_fail", "获取二维码失败"); sub = UiText.get("ui.music.qr_fail_sub", "请检查网络后重试"); }
 		nvg.drawCenteredTextMid(msg, x + w / 2F, qy + qs + 34F, st.equals("SUCCESS") ? ModMenuTheme.success() : ModMenuTheme.onSurface(), 11F, Fonts.DEMIBOLD);
 		if(sub != null) nvg.drawCenteredTextMid(sub, x + w / 2F, qy + qs + 53F, ModMenuTheme.onSurfaceVariant(), 9F, Fonts.REGULAR);
 		if(st.equals("EXPIRED") || st.equals("a") || st.equals("ERROR")) {
 			float bw = 132F, bh = 32F, bx = x + (w - bw) / 2F, by = y + h - 54F;
 			boolean hov = MouseUtils.isInside(mouseX, mouseY, bx, by, bw, bh);
 			nvg.drawGradientRoundedRect(bx, by, bw, bh, 16F, Soar.getInstance().getColorManager().getCurrentColor().getColor1(), Soar.getInstance().getColorManager().getCurrentColor().getColor2());
-			nvg.drawCenteredTextMid("刷新二维码", bx + bw / 2F, by + bh / 2F, Color.WHITE, 10F, Fonts.DEMIBOLD);
+			nvg.drawCenteredTextMid(UiText.get("ui.music.qr_refresh", "刷新二维码"), bx + bw / 2F, by + bh / 2F, Color.WHITE, 10F, Fonts.DEMIBOLD);
 		}
-		nvg.drawCenteredTextMid("登录后可搜索歌曲、查看喜欢的音乐", x + w / 2F, y + h - 22F, ModMenuTheme.onSurfaceVariant(), 8.5F, Fonts.REGULAR);
+		nvg.drawCenteredTextMid(UiText.get("ui.music.qr_hint", "登录后可搜索歌曲、查看喜欢的音乐"), x + w / 2F, y + h - 22F, ModMenuTheme.onSurfaceVariant(), 8.5F, Fonts.REGULAR);
 		if(st.equals("SUCCESS")) {
 			if(loginSuccessAt == 0L) loginSuccessAt = System.currentTimeMillis();
 			if(System.currentTimeMillis() - loginSuccessAt > 1200L) {

@@ -16,6 +16,7 @@ import me.eldodebug.soar.integration.dango.DangoMusicApi;
 import me.eldodebug.soar.management.color.AccentColor;
 import me.eldodebug.soar.management.color.ColorManager;
 import me.eldodebug.soar.management.language.TranslateText;
+import me.eldodebug.soar.management.language.UiText;
 import me.eldodebug.soar.management.mods.HUDMod;
 import me.eldodebug.soar.management.mods.Mod;
 import me.eldodebug.soar.management.mods.ModCategory;
@@ -123,7 +124,7 @@ public class HomeCategory extends Category {
 		nvg.drawText(nvg.getLimitText(names, 12F, Fonts.MEDIUM, textMaxW - 16F), textX, textY + 24F, ModMenuTheme.primary(), 12F, Fonts.MEDIUM);
 		float nameW = Math.min(nvg.getTextWidth(names, 12F, Fonts.MEDIUM), textMaxW - 16F);
 		nvg.drawCircle(textX + nameW + 10F, textY + 31F, 3F, new java.awt.Color(52, 168, 83));
-		nvg.drawText(nvg.getLimitText("欢迎回来 · 今天也保持自己的节奏", 8.5F, Fonts.REGULAR, textMaxW), textX, textY + 44F, ModMenuTheme.onSurfaceVariant(), 8.5F, Fonts.REGULAR);
+		nvg.drawText(nvg.getLimitText(UiText.get("ui.home.welcome_sub", "欢迎回来 · 今天也保持自己的节奏"), 8.5F, Fonts.REGULAR, textMaxW), textX, textY + 44F, ModMenuTheme.onSurfaceVariant(), 8.5F, Fonts.REGULAR);
 
 		String version = "Mew Client";
 		float versionWidth = nvg.getTextWidth(version, 9.5F, Fonts.MEDIUM) + 22F;
@@ -149,7 +150,7 @@ public class HomeCategory extends Category {
 		}
 		int favCount = MenuPrefs.getInstance().getFavoriteCount();
 		float nextChipX = pillX + versionWidth + 8F;
-		String[] chips = new String[] { "运行中 " + enabledCount, "收藏 " + favCount };
+		String[] chips = new String[] { UiText.get("ui.home.running", "运行中") + " " + enabledCount, UiText.get("ui.home.favorite", "收藏") + " " + favCount };
 		for(int ci = 0; ci < chips.length; ci++) {
 			float cw = nvg.getTextWidth(chips[ci], 9F, Fonts.MEDIUM) + 18F;
 			if(nextChipX + cw > statsX - 8F) break;
@@ -160,10 +161,10 @@ public class HomeCategory extends Category {
 
 		// 右侧 2x2 数据卡片：填充空白并提供一眼可见的状态
 		String[][] tiles = new String[][] {
-				{ "运行中功能", String.valueOf(enabledCount) },
-				{ "收藏功能", String.valueOf(favCount) },
-				{ "全部功能", String.valueOf(totalCount) },
-				{ "HUD 功能", String.valueOf(hudCount) }
+				{ UiText.get("ui.home.tile.running", "运行中功能"), String.valueOf(enabledCount) },
+				{ UiText.get("ui.home.tile.favorite", "收藏功能"), String.valueOf(favCount) },
+				{ UiText.get("ui.home.tile.all", "全部功能"), String.valueOf(totalCount) },
+				{ UiText.get("ui.home.tile.hud", "HUD 功能"), String.valueOf(hudCount) }
 		};
 		for(int ti = 0; ti < 4; ti++) {
 			int col = ti % 2, row = ti / 2;
@@ -193,9 +194,9 @@ public class HomeCategory extends Category {
 		runningScroll.onAnimation();
 		favoriteScroll.onAnimation();
 
-		Mod hoveredRunning = drawModPanel(nvg, mouseX, mouseY, runningLayout, "运行中的功能", Icon.SLIDERS, runningMods,
-				enabledCount + " / " + totalMods + "  已开启", false, runningScroll);
-		Mod hoveredFavorite = drawModPanel(nvg, mouseX, mouseY, favoriteLayout, TranslateText.FAVORITE.getText(), Icon.STAR, favoriteMods,
+		Mod hoveredRunning = drawModPanel(nvg, mouseX, mouseY, runningLayout, UiText.get("ui.home.panel.running", "运行中的功能"), Icon.SLIDERS, runningMods,
+				enabledCount + " / " + totalMods + "  " + UiText.get("ui.home.enabled_suffix", "已开启"), false, runningScroll);
+		Mod hoveredFavorite = drawModPanel(nvg, mouseX, mouseY, favoriteLayout, UiText.get("ui.home.panel.favorite", "收藏功能"), Icon.STAR, favoriteMods,
 				favoriteCount + " / " + totalMods + "  " + TranslateText.MODULE.getText(), true, favoriteScroll);
 		updateTooltip(hoveredRunning != null ? hoveredRunning : hoveredFavorite, mouseX, mouseY, true);
 		if(tooltipMod != null && tooltipAnimation.getValue() > 0.01F) {
@@ -261,8 +262,8 @@ public class HomeCategory extends Category {
 			float cx = layout.x + layout.width / 2F;
 			float cy = layout.listTop + layout.listHeight / 2F;
 			nvg.drawCenteredText(icon, cx, cy - 36F, ModMenuTheme.applyAlpha(ModMenuTheme.onSurfaceVariant(), 55), 26F, Fonts.ICON);
-			String emptyTitle = favoritePanel ? TranslateText.FAVORITE_EMPTY.getText() : "当前没有运行中的功能";
-			String emptyHint = favoritePanel ? TranslateText.FAVORITE_EMPTY_HINT.getText() : "在模组页打开功能后会出现在这里";
+			String emptyTitle = favoritePanel ? TranslateText.FAVORITE_EMPTY.getText() : UiText.get("ui.home.empty.running", "当前没有运行中的功能");
+			String emptyHint = favoritePanel ? TranslateText.FAVORITE_EMPTY_HINT.getText() : UiText.get("ui.home.empty.running_hint", "在模组页打开功能后会出现在这里");
 			nvg.drawCenteredText(emptyTitle, cx, cy - 4F, ModMenuTheme.onSurfaceVariant(), 10.0F, Fonts.MEDIUM);
 			nvg.drawCenteredText(emptyHint, cx, cy + 14F, ModMenuTheme.applyAlpha(ModMenuTheme.onSurfaceVariant(), 150), 8.5F, Fonts.REGULAR);
 			return null;
