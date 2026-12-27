@@ -309,8 +309,6 @@ public class ModuleCategory extends Category {
 
 		// 小岛宽度完全由标签本身决定：先量一遍总宽。绘制放到列表之后，
 		// 小岛才会浮在卡片上层，而不是被卡片顶边拼成一条横栏。
-		boolean split = currentMod != null; // secondary settings page docked on the right; left pane keeps the first-level list interactive
-		float areaWidth = split ? Math.max(140F, settingPeekWidth() + 8F) : getWidth();
 		float chipRowWidth = 0F;
 
 		for(ModCategory category : ModCategory.values()) {
@@ -319,51 +317,33 @@ public class ModuleCategory extends Category {
 
 		chipRowWidth -= 8F;
 
+		// 右上角的 "3 / 129" 计数不参与小岛，小岛右边界给它让路。
 		String count = mods.size() + " / " + getTotalMods();
-		float ringRight = getX() + areaWidth - CONTENT_MARGIN
+		float ringRight = getX() + getWidth() - CONTENT_MARGIN
 				- nvg.getTextWidth(count, 9.5F, Fonts.REGULAR) - 14F;
 
-		int columns = split ? 1 : getColumns();
+		int columns = getColumns();
 		float gap = CARD_GAP;
-		float cardWidth = (areaWidth - (CONTENT_MARGIN * 2F) - (gap * (columns - 1))) / columns;
+		float cardWidth = (getWidth() - (CONTENT_MARGIN * 2F) - (gap * (columns - 1))) / columns;
 
-		float listTop;
-		float cardsTop;
-		float viewportHeight;
+		// 视口上沿 = 小岛底边（且一定落在顶栏磨砂 ramp 落地之后）。
+		float listTop = CategoryIslandRenderer.viewportTop(chipY, CHIP_HEIGHT);
+		float cardsTop = CategoryIslandRenderer.contentTop(chipY, CHIP_HEIGHT);
+		float viewportHeight = getY() + getHeight() - 12F - listTop;
 		int rows = (mods.size() + columns - 1) / columns;
-		float contentHeight;
-		if(split) {
-			listTop = getY() + 10F;
-			cardsTop = listTop + 4F;
-			viewportHeight = getHeight() - 20F;
-			contentHeight = Math.max(0, rows * (CARD_HEIGHT + gap) - gap);
-		}else {
-			// 视口上沿 = 小岛底边（且一定落在顶栏磨砂 ramp 落地之后）。
-			listTop = CategoryIslandRenderer.viewportTop(chipY, CHIP_HEIGHT);
-			cardsTop = CategoryIslandRenderer.contentTop(chipY, CHIP_HEIGHT);
-			viewportHeight = getY() + getHeight() - 12F - listTop;
-			contentHeight = CategoryIslandRenderer.topSpacer(CHIP_HEIGHT)
-					+ Math.max(0, rows * (CARD_HEIGHT + gap) - gap);
-		}
+		float contentHeight = CategoryIslandRenderer.topSpacer(CHIP_HEIGHT)
+				+ Math.max(0, rows * (CARD_HEIGHT + gap) - gap);
 
 		// The hover halo grows up to 9.5px outside the card, so the last row needs
 		// real slack at the bottom or its light gets sliced by the panel edge.
 		scroll.setMaxScroll(Math.max(0, contentHeight + CARD_EDGE_PAD - viewportHeight));
-		if(split && currentMod != null) {
-			int selectedIndex = mods.indexOf(currentMod);
-			if(selectedIndex >= 0) {
-				float selectedY = cardsTop + selectedIndex * (CARD_HEIGHT + gap);
-				float currentScroll = scroll.getValue();
-				float topLimit = listTop + 4F;
-				float bottomLimit = listTop + viewportHeight - 4F - CARD_HEIGHT;
-				if(selectedY + currentScroll < topLimit) scroll.setScrollPosition(topLimit - selectedY);
-				else if(selectedY + currentScroll > bottomLimit) scroll.setScrollPosition(bottomLimit - selectedY);
-			}
-		}
 
+		// 裁剪上沿严格等于视口上沿：卡片滚上来时被小岛盖住，而不是在视口上沿
+		// 被硬切成一条横贯内容区的水平分界。
 		nvg.save();
-		// Keep the browser inside its own pane: full width normally, left pane while settings are open.
-		nvg.scissor(getX() - lastBrowserOffset, listTop, areaWidth, viewportHeight + CARD_EDGE_PAD);
+		// The browser is already translated by lastBrowserOffset.  Compensate
+		// in the clip rectangle so cards can never slide over the navigation rail.
+		nvg.scissor(getX() - lastBrowserOffset, listTop, getWidth(), viewportHeight + CARD_EDGE_PAD);
 		nvg.translate(0, scroll.getValue());
 
 		Mod hoveredMod = null;
@@ -458,12 +438,14 @@ public class ModuleCategory extends Category {
 		nvg.restore();
 		updateTooltip(hoveredMod, mouseX, mouseY, !openSetting && currentMod == null);
 
-		if(!split) {
-			// 列表画完再画小岛与渐隐带。
-			CategoryIslandRenderer.drawScrollFade(nvg, getX() - lastBrowserOffset, getWidth(), chipY, CHIP_HEIGHT, ModMenuTheme.surface());
-			chipIsland.draw(nvg, chipStartX, chipY, chipRowWidth, CHIP_HEIGHT, ringRight);
-			drawChips(nvg, mouseX, mouseY, chipX, chipY, count);
-		}
+		// 列表画完再画小岛：它是浮在列表头上的独立胶囊，卡片从它背后滚过去。
+		// 渐隐带铺满内容区全宽（含左右两个 margin）：它盖的是「行被裁切的地方」，
+		// 只糊中间一段会在左右各留一条空白竖条，和面板拼成生硬的直角。
+		CategoryIslandRenderer.drawScrollFade(nvg, getX() - lastBrowserOffset, getWidth(), chipY, CHIP_HEIGHT, ModMenuTheme.surface());
+		chipIsland.draw(nvg, chipStartX, chipY, chipRowWidth, CHIP_HEIGHT, ringRight);
+
+		drawChips(nvg, mouseX, mouseY, chipX, chipY, count);
+
 	}
 
 	/**
@@ -1356,15 +1338,19 @@ public class ModuleCategory extends Category {
 	}
 
 	private Mod findSplitModAt(int mouseX, int mouseY) {
+		if(mouseX >= settingPanelX()) return null;
 		ArrayList<Mod> mods = getFilteredMods();
-		float areaWidth = Math.max(140F, settingPeekWidth() + 8F);
-		float listTop = getY() + 10F;
-		float cardsTop = listTop + 4F;
-		float viewportHeight = getHeight() - 20F;
-		float cardWidth = areaWidth - CONTENT_MARGIN * 2F;
+		int columns = getColumns();
+		float gap = CARD_GAP;
+		float cardWidth = (getWidth() - (CONTENT_MARGIN * 2F) - (gap * (columns - 1))) / columns;
+		float listTop = CategoryIslandRenderer.viewportTop(getY() + 10F, CHIP_HEIGHT);
+		float cardsTop = CategoryIslandRenderer.contentTop(getY() + 10F, CHIP_HEIGHT);
+		float viewportHeight = getY() + getHeight() - 12F - listTop;
 		for(int i = 0; i < mods.size(); i++) {
-			float cardX = getX() + CONTENT_MARGIN;
-			float cardY = cardsTop + i * (CARD_HEIGHT + CARD_GAP) + scroll.getValue();
+			int column = i % columns;
+			int row = i / columns;
+			float cardX = getX() + CONTENT_MARGIN + column * (cardWidth + gap);
+			float cardY = cardsTop + row * (CARD_HEIGHT + gap) + scroll.getValue();
 			if(mouseY >= cardsTop && mouseY <= listTop + viewportHeight && MouseUtils.isInside(mouseX, mouseY, cardX, cardY, cardWidth, CARD_HEIGHT)) {
 				return mods.get(i);
 			}

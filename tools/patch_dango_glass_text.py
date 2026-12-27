@@ -29,7 +29,7 @@ def main():
             ln_pos = off + 1
             ln = struct.unpack_from(">H", data, ln_pos)[0]
             raw = bytes(data[off + 3: off + 3 + ln])
-            if b"uniform sampler2D mask;" in raw and b"uniform float tintText;" in raw and b"gl_FragColor = vec4(body * a + g * (1.0 - a), a);" in raw:
+            if b"uniform sampler2D mask;" in raw and b"uniform float tintText;" in raw and (b"gl_FragColor = vec4(body * a + g * (1.0 - a), a);" in raw or b"Per-pixel typography" in raw or b"adaptiveSolid" in raw):
                 target = (ln_pos, ln, off + 3)
             off += 3 + ln
         elif tag in (3, 4, 9, 10, 11, 12, 17, 18):
@@ -45,9 +45,6 @@ def main():
             raise SystemExit("unsupported constant tag %d at %d" % (tag, off))
         i += 1
     if target is None:
-        if b"Per-pixel typography" in bytes(data) or b"adaptiveSolid" in bytes(data):
-            print("already patched:", cls)
-            return
         raise SystemExit("original Dango GlassText shader not found in " + str(cls))
     ln_pos, old_len, data_pos = target
     data[ln_pos:ln_pos + 2] = struct.pack(">H", len(frag))

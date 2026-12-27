@@ -67,7 +67,9 @@ void main() {
     vec3 classicSolid = mix(vec3(1.0), hue, tintText) * (0.35 + 0.65 * lit);
     float brightMix = 1.0 - ink;
     vec3 solidC = mix(classicSolid * 0.95, adaptiveSolid, brightMix) + inner * 0.25;
-    float solidAmount = clamp(mix(solid, 1.0, smoothstep(0.25, 0.65, 1.0 - glow)), 0.0, 1.0);
+    // Dango glass text uses opacity 0.85 while solid text uses 1.0; solid uniform is forced off in Mixin so backdrop is captured for both.
+    float isSolid = step(0.94, opacity);
+    float solidAmount = clamp(mix(isSolid, 1.0, smoothstep(0.25, 0.65, 1.0 - glow)), 0.0, 1.0);
     vec3 body = mix(glassC, solidC, solidAmount);
     float a = cov * opacity;
     float oa = outline * 0.80;
