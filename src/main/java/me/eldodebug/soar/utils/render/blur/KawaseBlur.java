@@ -46,7 +46,7 @@ public final class KawaseBlur {
 	private static final FloatBuffer ROW_RECT_BUF = BufferUtils.createFloatBuffer(32);
 	private static final FloatBuffer ROW_FADE_BUF = BufferUtils.createFloatBuffer(16);
 	private static float[] pendingRowRects, pendingRowFades;
-	private static float pendingSmoothK = 8.0F, pendingDimRange = 0.42F, pendingBlurMin = 0.55F, pendingBlurRange = 0.45F, pendingAlpha = 0.12F;
+	private static float pendingSmoothK = 8.0F, pendingDimRange = 0.42F, pendingBlurMin = 0.25F, pendingBlurRange = 0.75F, pendingAlpha = 0.12F;
 	private static int builtW = -1, builtH = -1;
 	private static boolean failed, logged;
 
@@ -92,6 +92,7 @@ public final class KawaseBlur {
 	// 最终合成：既是 passthrough 拷贝（uMaskStrength = 0），也是磨砂遮罩混合。
 	private static final String FRAG_PASS = "#version 120\n" +
 			"uniform sampler2D uBlur;\n" +
+			"uniform sampler2D uBlurMild;\n" +
 			"uniform sampler2D uSharp;\n" +
 			"uniform sampler2D uRiskTex;\n" +
 			"uniform vec2 uSize;\n" +
@@ -104,6 +105,8 @@ public final class KawaseBlur {
 			"uniform float uRegionMode;\n" +
 			"uniform float uDim;\n" +
 			"uniform float uDimRange;\n" +
+			"uniform float uBlurMin;\n" +
+			"uniform float uBlurRange;\n" +
 			"uniform float uLocalDimMode;\n" +
 			"uniform float uMaskAlpha;\n" +
 			"uniform vec4 uRowRect[8];\n" +
@@ -161,9 +164,15 @@ public final class KawaseBlur {
 			"            if (cov <= 0.001) discard;\n" +
 			"            vec2 ruv = clamp((p - uRegion.xy) / vec2(max(uRegion.z, 1.0), max(uRegion.w, 1.0)), vec2(0.0), vec2(1.0));\n" +
 			"            float risk = clamp(texture2D(uRiskTex, ruv).r, 0.0, 1.0);\n" +
+			"            // 压暗与模糊各自独立映射：亮部压暗更强，模糊从轻度到整层渐变。\n" +
 			"            float dimT = smoothstep(0.35, 0.85, risk);\n" +
 			"            float localDim = uDim + uDimRange * dimT;\n" +
-			"            vec3 frosted = blurred.rgb * (1.0 - localDim);\n" +
+			"            float blurT = smoothstep(0.08, 0.58, risk);\n" +
+			"            float localBlur = clamp(uBlurMin + uBlurRange * blurT, 0.0, 1.0);\n" +
+			"            vec3 mildBlur = texture2D(uBlurMild, uv).rgb;\n" +
+			"            vec3 base = mix(mildBlur, blurred.rgb, localBlur);\n" +
+			"            // 保色高光保护的压暗：直接乘 RGB 容易把暗部压脏，这里加回少量自色高光，保持通透。\n" +
+			"            vec3 frosted = base * (1.0 - localDim) + base * base * (localDim * 0.16);\n" +
 			"            gl_FragColor = vec4(mix(sharp.rgb, frosted, cov), 1.0);\n" +
 			"            return;\n" +
 			"        }\n" +
@@ -200,9 +209,9 @@ public final class KawaseBlur {
 			"    return clamp(y * (1.0 - 0.55 * sat) + 0.10 * chroma * y, 0.0, 1.0);\n" +
 			"}\n" +
 			"void main() {\n" +
-			"    vec2 cell = gl_FragCoord.xy / 32.0;\n" +
+			"    vec2 cell = gl_FragCoord.xy / 64.0;\n" +
 			"    vec2 px = uRiskRegion.xy + cell * uRiskRegion.zw;\n" +
-			"    vec2 stepPx = uRiskRegion.zw / 32.0 * 0.32;\n" +
+			"    vec2 stepPx = uRiskRegion.zw / 64.0 * 0.30;\n" +
 			"    vec2 uv0 = vec2(px.x / uScreenSize.x, 1.0 - px.y / uScreenSize.y);\n" +
 			"    vec2 ux = vec2(stepPx.x / uScreenSize.x, 0.0);\n" +
 			"    vec2 uy = vec2(0.0, -stepPx.y / uScreenSize.y);\n" +
@@ -211,12 +220,16 @@ public final class KawaseBlur {
 			"    float r2 = riskAt(uv0 - ux);\n" +
 			"    float r3 = riskAt(uv0 + uy);\n" +
 			"    float r4 = riskAt(uv0 - uy);\n" +
-			"    float avg = (r0 + r1 + r2 + r3 + r4) * 0.2;\n" +
-			"    float contrast = max(max(r1, r2), max(r3, r4)) - min(min(r1, r2), min(r3, r4));\n" +
-			"    float target = clamp(avg + 0.08 * contrast, 0.0, 1.0);\n" +
+			"    float r5 = riskAt(uv0 + ux + uy);\n" +
+			"    float r6 = riskAt(uv0 - ux + uy);\n" +
+			"    float r7 = riskAt(uv0 + ux - uy);\n" +
+			"    float r8 = riskAt(uv0 - ux - uy);\n" +
+			"    float avg = (r0 * 4.0 + r1 + r2 + r3 + r4 + r5 + r6 + r7 + r8) / 12.0;\n" +
+			"    float mx = max(max(max(r0, max(r1, r2)), max(r3, r4)), max(max(r5, r6), max(r7, r8)));\n" +
+			"    float mn = min(min(min(r0, min(r1, r2)), min(r3, r4)), min(min(r5, r6), min(r7, r8)));\n" +
+			"    float target = clamp(avg + 0.10 * (mx - mn), 0.0, 1.0);\n" +
 			"    float prev = texture2D(uPrevRisk, cell).r;\n" +
-			"    float smoothed = mix(prev, target, clamp(uTemporalAlpha, 0.0, 1.0));\n" +
-			"    gl_FragColor = vec4(smoothed, smoothed, smoothed, 1.0);\n" +
+			"    float smoothed = mix(prev, target, clamp(uTemporalAlpha, 0.0, 1.0));\n" +			"    gl_FragColor = vec4(smoothed, smoothed, smoothed, 1.0);\n" +
 			"}\n";
 
 	private KawaseBlur() {}
@@ -274,6 +287,9 @@ public final class KawaseBlur {
 		locPassMaskAlpha = GL20.glGetUniformLocation(progPass, "uMaskAlpha");
 		locPassRiskTex = GL20.glGetUniformLocation(progPass, "uRiskTex");
 		locPassSmoothK = GL20.glGetUniformLocation(progPass, "uSmoothK");
+		locPassBlurMin = GL20.glGetUniformLocation(progPass, "uBlurMin");
+		locPassBlurRange = GL20.glGetUniformLocation(progPass, "uBlurRange");
+		locPassBlurMild = GL20.glGetUniformLocation(progPass, "uBlurMild");
 		locPassRowFade = GL20.glGetUniformLocation(progPass, "uRowFade[0]");
 		locRiskBg = GL20.glGetUniformLocation(progRisk, "uBgTex");
 		locRiskPrev = GL20.glGetUniformLocation(progRisk, "uPrevRisk");
@@ -464,6 +480,8 @@ public final class KawaseBlur {
 				}
 			} finally {
 				GL20.glUseProgram(0);
+				GL13.glActiveTexture(GL13.GL_TEXTURE3);
+				GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
 				GL13.glActiveTexture(GL13.GL_TEXTURE2);
 				GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
 				GL13.glActiveTexture(GL13.GL_TEXTURE1);
@@ -557,6 +575,8 @@ public final class KawaseBlur {
 				GL20.glUniform1f(locPassFeather, Math.max(0.01F, feather));
 												GL20.glUniform1f(locPassDim, dim);
 				GL20.glUniform1f(locPassDimRange, pendingDimRange);
+				GL20.glUniform1f(locPassBlurMin, pendingBlurMin);
+				GL20.glUniform1f(locPassBlurRange, pendingBlurRange);
 				GL20.glUniform1f(locPassLocalDimMode, localMode ? 1F : 0F);
 				if (localMode) {
 					ROW_RECT_BUF.clear();
@@ -584,6 +604,9 @@ public final class KawaseBlur {
 						GL13.glActiveTexture(GL13.GL_TEXTURE2);
 						GL11.glBindTexture(GL11.GL_TEXTURE_2D, riskWriteB ? riskTexA : riskTexB);
 						GL20.glUniform1i(locPassRiskTex, 2);
+						GL13.glActiveTexture(GL13.GL_TEXTURE3);
+						GL11.glBindTexture(GL11.GL_TEXTURE_2D, TEXS[1]);
+						GL20.glUniform1i(locPassBlurMild, 3);
 					}
 					GL13.glActiveTexture(GL13.GL_TEXTURE0);
 				}
@@ -618,11 +641,11 @@ public final class KawaseBlur {
 			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
 			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, 33071);
 			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, 33071);
-			GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, 32, 32, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, (java.nio.ByteBuffer) null);
+			GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, 64, 64, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, (java.nio.ByteBuffer) null);
 			fbos[i] = GL30.glGenFramebuffers();
 			GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbos[i]);
 			GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texs[i], 0);
-			GL11.glViewport(0, 0, 32, 32);
+			GL11.glViewport(0, 0, 64, 64);
 			GL11.glClearColor(0.4F, 0.4F, 0.4F, 1F);
 			GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
 		}
@@ -637,7 +660,7 @@ public final class KawaseBlur {
 		int targetFbo = riskWriteB ? riskFboB : riskFboA;
 		int prevTex = riskWriteB ? riskTexA : riskTexB;
 		GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, targetFbo);
-		GL11.glViewport(0, 0, 32, 32);
+		GL11.glViewport(0, 0, 64, 64);
 		GL20.glUseProgram(progRisk);
 		GL13.glActiveTexture(GL13.GL_TEXTURE0);
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, sharpTex);

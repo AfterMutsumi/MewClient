@@ -120,6 +120,16 @@ public class ModuleCategory extends Category {
 	private HashMap<Mod, Float> settingScrollPositions = new HashMap<Mod, Float>();
 	private final HashMap<Mod, Float> cardHover = new HashMap<Mod, Float>();
 	private final HashMap<Mod, Long> cardRevealAt = new HashMap<Mod, Long>();
+	private final HashMap<Mod, SearchMotion> searchMotions = new HashMap<Mod, SearchMotion>();
+	private final HashMap<Mod, float[]> cardLastPositions = new HashMap<Mod, float[]>();
+
+	/** 搜索结果重排动画状态：从上一帧的位置/方向飞向新的排名位置。 */
+	private static final class SearchMotion {
+		final float fromX, fromY, startAt, duration, fromAlpha;
+		SearchMotion(float fromX, float fromY, float startAt, float duration, float fromAlpha) {
+			this.fromX = fromX; this.fromY = fromY; this.startAt = startAt; this.duration = duration; this.fromAlpha = fromAlpha;
+		}
+	}
 	private final HashMap<Mod, Boolean> toggleState = new HashMap<Mod, Boolean>();
 	private final HashMap<Mod, Long> togglePulseStart = new HashMap<Mod, Long>();
 	private HashMap<Mod, ArrayList<Setting>> settingsByMod = new HashMap<Mod, ArrayList<Setting>>();
@@ -344,9 +354,12 @@ public class ModuleCategory extends Category {
 		Mod hoveredMod = null;
 		long revealNow = System.currentTimeMillis();
 		boolean searching = !getSearchBox().getText().trim().isEmpty();
+		int listSize = mods.size();
 
-		for(int i = 0; i < mods.size(); i++) {
+		// 搜索时倒序绘制（低分先画、高分最后画），命中程度最高的卡片飞入后位于最上层。
+		for(int order = 0; order < listSize; order++) {
 
+			int i = searching ? (listSize - 1 - order) : order;
 			Mod m = mods.get(i);
 			int column = i % columns;
 			int row = i / columns;
@@ -374,16 +387,50 @@ public class ModuleCategory extends Category {
 				hoveredMod = m;
 			}
 
-			Long revealAt = cardRevealAt.get(m);
-			if(revealAt == null) {
-				long stagger = searching ? Math.min(240L, (long)(column + row) * 34L) : Math.min(150L, (long)(column + row) * 20L);
-				revealAt = Long.valueOf(revealNow + stagger);
-				cardRevealAt.put(m, revealAt);
+			if(searching) {
+				SearchMotion sm = searchMotions.get(m);
+				if(sm == null) {
+					float[] prev = cardLastPositions.get(m);
+					float sx, sy, a0;
+					long delay;
+					if(prev != null) {
+						// 已在列表里的功能：从原来的位置直接飞到新排名位置（命中项飞到最前，其它项顺次让位）。
+						sx = prev[0]; sy = prev[1]; a0 = 1F; delay = 0L;
+					} else {
+						// 新进入搜索结果的功能：按排名逐层延迟，从不同方向/偏下位置飞入。
+						int h = Math.abs((m.getNameKey() + "|" + m.getName()).hashCode());
+						sx = cardX + (((h % 7) - 3) * 12F);
+						sy = cardY + 52F + (h % 4) * 14F;
+						a0 = 0F;
+						delay = Math.min(180L, (long)i * 30L);
+					}
+					sm = new SearchMotion(sx, sy, revealNow + delay, 460F, a0);
+					searchMotions.put(m, sm);
+				}
+				float p = Math.max(0F, Math.min(1F, (revealNow - sm.startAt) / sm.duration));
+				if(p <= 0.001F) {
+					continue;
+				}
+				float eased = 1F - (1F - p) * (1F - p) * (1F - p);
+				float drawX = sm.fromX + (cardX - sm.fromX) * eased;
+				float drawY = sm.fromY + (cardY - sm.fromY) * eased;
+				float drawAlpha = sm.fromAlpha + (1F - sm.fromAlpha) * eased;
+				nvg.save();
+				nvg.setAlpha(drawAlpha);
+				drawCard(nvg, m, drawX, drawY, cardWidth, bodyHovered, footerHovered, starHovered, hasSettings, i, 1F);
+				nvg.restore();
+				cardLastPositions.put(m, new float[]{drawX, drawY});
+			} else {
+				Long revealAt = cardRevealAt.get(m);
+				if(revealAt == null) {
+					revealAt = Long.valueOf(revealNow + Math.min(150L, (long)(column + row) * 20L));
+					cardRevealAt.put(m, revealAt);
+				}
+				float revealRaw = Math.max(0F, Math.min(1F, (revealNow - revealAt.longValue()) / CARD_REVEAL_MS));
+				float reveal = 1F - (float) Math.pow(1F - revealRaw, 3.0);
+				drawCard(nvg, m, cardX, cardY, cardWidth, bodyHovered, footerHovered, starHovered, hasSettings, i, reveal);
+				cardLastPositions.put(m, new float[]{cardX, cardY});
 			}
-			float revealDuration = searching ? 420F : CARD_REVEAL_MS;
-			float revealRaw = Math.max(0F, Math.min(1F, (revealNow - revealAt.longValue()) / revealDuration));
-			float reveal = 1F - (float) Math.pow(1F - revealRaw, 3.0);
-			drawCard(nvg, m, cardX, cardY, cardWidth, bodyHovered, footerHovered, starHovered, hasSettings, i, reveal);
 		}
 
 		nvg.restore();
@@ -655,18 +702,12 @@ public class ModuleCategory extends Category {
 
 		cardHover.put(m, hover);
 
-		boolean searching = !getSearchBox().getText().trim().isEmpty();
 		boolean cardTransformed = reveal < 0.999F || hover > 0.001F;
 		if(cardTransformed) {
 			nvg.save();
 			if(reveal < 0.999F) {
 				nvg.setAlpha(reveal);
-				if(searching) {
-					// 搜索飞入：从右侧略偏下位置向最终位置收拢，配合错峰淡入。
-					nvg.translate((1F - reveal) * 34F, (1F - reveal) * 10F);
-				} else {
-					nvg.translate(0F, (1F - reveal) * 16F - hover * 2.2F);
-				}
+				nvg.translate(0F, (1F - reveal) * 16F - hover * 2.2F);
 			} else {
 				nvg.translate(0F, -hover * 1.8F);
 			}
@@ -1447,6 +1488,7 @@ public class ModuleCategory extends Category {
 			lastSearchQuery = search;
 			searchResultsCache.clear();
 			cardRevealAt.clear();
+			searchMotions.clear();
 			if(!search.isEmpty()) {
 				// 大意搜索：跨全部分类，按名称/说明/设置项/同义概念相关度排序，最相关排第一
 				ArrayList<Mod> candidates = new ArrayList<Mod>();

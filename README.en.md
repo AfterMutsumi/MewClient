@@ -48,8 +48,8 @@ After linking, fully restart the launcher and start `1.8.9-MewClient`; OptiFine 
 
 ## Features
 
-- **DangoMusic 1.8.0 cockpit lyrics**: a single connected frosted-glass silhouette whose row widths follow actual wrapped text and the live current-line font scale (original text or translation, whichever is wider), with smooth SDF joins, vertical fades and a GPU 32×32 perceived-brightness risk map layered over one menu-style Kawase blur.
-- **Redrawn mod menu**: island categories, header glow, icon system, Mew Client version badge, smooth scroll-boundary fades, an interruptible damped-spring transition for secondary setting pages, and staggered fly-in cards for search results.
+- **DangoMusic 1.8.0 cockpit lyrics**: a single connected frosted-glass silhouette whose row widths follow actual wrapped text and the live current-line font scale (original text or translation, whichever is wider), with smooth SDF joins, vertical fades and a GPU 64×64 nine-tap perceived-brightness risk map with independent local blur (mild/full clean Kawase levels) and highlight-preserving dimming.
+- **Redrawn mod menu**: island categories, header glow, icon system, Mew Client version badge, smooth scroll-boundary fades, an interruptible damped-spring transition for secondary setting pages, and relevance-ordered search results that reorder with fly-in transitions (best match moves to the first, highest slot; others yield; new entries stagger in).
 - **HUD editor**: right-side layer panel opens on click, collapses on blank click, with slimmer styling.
 - **F3 debug screen**: custom HUD, HUD backdrop blur and notifications are skipped while F3 is open so the vanilla debug overlay stays on top.
 - **Stability fixes**: NanoVG state synchronization after nametag / target-info draws, HUD colour and lighting reset across perspective changes, original stock Free Look implementation.
