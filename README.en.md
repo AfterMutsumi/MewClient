@@ -25,7 +25,7 @@ Double-clicking scans for `.minecraft` folders but **never installs automaticall
 - every ready drive (C, D, E, G, …) is also listed even when no `.minecraft` was detected on it; selecting it creates `<drive>:\.minecraft`;
 - `M` lets you type an explicit path, `R` rescans, `Q` quits.
 
-After choosing, files are copied. Fully close your launcher, reopen it, select version **`1.8.9-MewClient`** and log in with your own account.
+After choosing, files are copied. The installer window now stays open and shows the OptiFine linking result; press any key to close it. Fully close your launcher, reopen it, select version **`1.8.9-MewClient`** and log in with your own account.
 
 Java 8 is required (PCL2 ships a suitable `jre-legacy`). The client jar and vanilla 1.8 resources are completed by the launcher from the version manifest.
 
