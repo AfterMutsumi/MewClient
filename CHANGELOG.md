@@ -10,6 +10,16 @@
 
 ---
 
+## 2026-12-28
+
+### Cookie 登录移植
+
+- 从 `naczo5/Account-Switcher-with-Cookies`（LGPL-3.0）移植 Cookie 认证到客户端自身账号系统，不依赖 Forge。
+- 账号页新增 **Cookie 登录**：支持直接粘贴浏览器 Cookie 请求头（自动去掉 `Cookie:` 前缀）、Netscape 导出文件（含 `#HttpOnly_` 行和空格分隔格式）、Localts `M.C…` 刷新令牌、Minecraft access token（`eyJ…` / `Bearer` / `MCToken` / `mcToken` JSON）。
+- 认证直接请求微软、Xbox Live、Minecraft 官方服务换取正版会话；成功后登记为 `COOKIE` 账号并使用其皮肤头像，支持游戏内切换。
+- 账号凭据保存到 `Account.json`（Minecraft 访问令牌 + 微软刷新令牌），启动/切换时自动尝试续期；**明文存储，不要分享该文件**。
+- 协议解析已通过离线自检（Netscape / 空格 Netscape / Cookie 请求头 / 本地刷新令牌 / 裸令牌 / 错误格式拒绝）；真实账号登录与游戏内切换尚未实机验证。
+
 ## 2026-12-27
 
 ### 现代热键栏经验栏位置修复

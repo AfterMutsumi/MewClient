@@ -29,6 +29,16 @@
 
 > `install.bat` 保存为 GBK（CP936），`install.ps1` / `ofadopt.ps1` 保存为带 BOM 的 UTF-8。请保持原编码，不要用记事本改乱中文。
 
+## Cookie 登录
+
+游戏主菜单的账号页现在支持内置 **Cookie 登录**，不需要安装 Forge 模组：
+
+- 在 Cookie 输入框按 `Ctrl+V` 粘贴 Cookie 请求头，或点击「导入文件」选择 Netscape 格式的 Cookie 导出文件（支持 `#HttpOnly_` 行）；
+- 也支持 Localts `M.C…` 刷新令牌、Minecraft access token；
+- 登录成功后账号会出现在账号列表中，可在游戏内切换。
+
+> 凭据来自 `naczo5/Account-Switcher-with-Cookies`（LGPL-3.0）的移植；Cookie 对应的访问令牌保存在 `soar/Account.json`，**未加密**，请不要把该文件发给别人。首次获取需要有效且未过期的微软登录 Cookie，过期请重新导出。
+
 ## OptiFine 高清修复
 
 安装包**不包含 OptiFine，也不会下载或代为分发**（其许可禁止公开再分发）。需要高清修复、光影或帧率提升时，请自行到 [optifine.net/downloads](https://optifine.net/downloads) 下载 1.8.9 的 HD U 版本。

@@ -31,6 +31,16 @@ Java 8 is required (PCL2 ships a suitable `jre-legacy`). The client jar and vani
 
 > `install.bat` is GBK (CP936); `install.ps1` and `ofadopt.ps1` are UTF-8 with BOM. Keep those encodings.
 
+## Cookie login
+
+The account screen in the main menu now includes built-in **Cookie login**, with no Forge mod required:
+
+- Focus the Cookie field and paste a cookie header (`Ctrl+V`), or click **Import file** to load a Netscape cookie export (including `#HttpOnly_` lines);
+- Localts `M.C…` refresh tokens and Minecraft access tokens are accepted too;
+- After a successful login the account is saved and can be switched in-game.
+
+> Ported from `naczo5/Account-Switcher-with-Cookies` (LGPL-3.0). Credentials are stored **unencrypted** in `soar/Account.json`; do not share that file. The imported Microsoft cookies must still be valid and unexpired.
+
 ## OptiFine
 
 **OptiFine is not bundled, downloaded or redistributed** (its license forbids public redistribution). Get the official 1.8.9 HD U build from [optifine.net/downloads](https://optifine.net/downloads).

@@ -5,6 +5,8 @@ import java.io.File;
 public class Account {
 
 	private String name, uuid, refreshToken;
+	// Cookie 账号的微软刷新令牌；refreshToken 字段仍保存 Minecraft 访问令牌（会话 token）
+	private String msRefreshToken = "";
 	private File skinFile;
 	private AccountType type;
 	
@@ -33,6 +35,22 @@ public class Account {
 
 	public File getSkinFile() {
 		return skinFile;
+	}
+
+	public String getMsRefreshToken() {
+		return msRefreshToken;
+	}
+
+	public void setMsRefreshToken(String msRefreshToken) {
+		this.msRefreshToken = msRefreshToken == null ? "" : msRefreshToken;
+	}
+
+	public void setRefreshToken(String refreshToken) {
+		this.refreshToken = refreshToken;
+	}
+
+	public void setUuid(String uuid) {
+		this.uuid = uuid;
 	}
 
 	public void setSkinFile(File skinFile) {

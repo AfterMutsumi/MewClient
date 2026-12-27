@@ -14,6 +14,7 @@ import com.google.gson.JsonObject;
 import me.eldodebug.soar.Soar;
 import me.eldodebug.soar.injection.interfaces.IMixinMinecraft;
 import me.eldodebug.soar.logger.SoarLogger;
+import me.eldodebug.soar.management.account.cookie.CookieAuth;
 import me.eldodebug.soar.management.account.microsoft.MicrosoftAuthentication;
 import me.eldodebug.soar.management.file.FileManager;
 import me.eldodebug.soar.utils.JsonUtils;
@@ -74,6 +75,13 @@ public class AccountManager {
 				
 				// TOKEN / LAUNCHER 账号：存档里的 token 本身就是可用的 session
 				applyStoredSession(current);
+			}else if(type.equals(AccountType.COOKIE)) {
+				
+				// Cookie 账号：先用存档里的 Minecraft token，再用微软刷新令牌后台续期
+				applyStoredSession(current);
+				if(current.getMsRefreshToken() != null && !current.getMsRefreshToken().isEmpty()) {
+					Multithreading.runAsync(() -> refreshCookieSession(current));
+				}
 			}else {
 				
 				// 启动器没有传入正版 session：使用上次选择的离线账号
@@ -101,10 +109,39 @@ public class AccountManager {
 			Multithreading.runAsync(()-> {
 				authenticator.loginWithRefreshToken(refreshToken);
 			});
+		}else if(account.getType().equals(AccountType.COOKIE)) {
+			setCurrentAccount(account);
+			applyStoredSession(account);
+			if(account.getMsRefreshToken() != null && !account.getMsRefreshToken().isEmpty()) {
+				Multithreading.runAsync(() -> refreshCookieSession(account));
+			}
+			save();
 		}else {
 			applyOfflineSession(account);
 			setCurrentAccount(account);
 			save();
+		}
+	}
+	
+	// Cookie 账号：用保存的微软刷新令牌续期；失败时保留旧会话
+	public void refreshCookieSession(Account acc) {
+		
+		if(acc == null || acc.getMsRefreshToken() == null || acc.getMsRefreshToken().isEmpty()) {
+			return;
+		}
+		
+		try {
+			CookieAuth.MinecraftProfile profile = CookieAuth.profileFromRefreshToken(acc.getMsRefreshToken());
+			acc.setRefreshToken(profile.token);
+			if(profile.refreshToken != null && !profile.refreshToken.isEmpty()) {
+				acc.setMsRefreshToken(profile.refreshToken);
+			}
+			if(acc == getCurrentAccount()) {
+				applyStoredSession(acc);
+			}
+			save();
+		}catch(Throwable t) {
+			SoarLogger.error("Cookie session refresh failed: " + (t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage()));
 		}
 	}
 	
@@ -195,7 +232,7 @@ public class AccountManager {
 		save();
 	}
 	
-	public void save() {
+	public synchronized void save() {
 		
 		FileManager fileManager = Soar.getInstance().getFileManager();
 		
@@ -215,6 +252,9 @@ public class AccountManager {
 				accJsonObject.addProperty("UUID", acc.getUuid());
 				accJsonObject.addProperty("Refresh Token", acc.getRefreshToken());
 				accJsonObject.addProperty("Account Type", acc.getType().getId());
+				if(acc.getMsRefreshToken() != null && !acc.getMsRefreshToken().isEmpty()) {
+					accJsonObject.addProperty("Microsoft Refresh Token", acc.getMsRefreshToken());
+				}
 				
 				jsonArray.add(accJsonObject);
 			}
@@ -251,8 +291,10 @@ public class AccountManager {
 						JsonElement jsonElement = (JsonElement) iterator.next();
 						JsonObject accJsonObject = gson.fromJson(jsonElement, JsonObject.class);
 						
-						accounts.add(new Account(JsonUtils.getStringProperty(accJsonObject, "Name", "null"), JsonUtils.getStringProperty(accJsonObject, "UUID", "null"),
-								JsonUtils.getStringProperty(accJsonObject, "Refresh Token", "0"), loadType(JsonUtils.getIntProperty(accJsonObject, "Account Type", 0))));
+						Account loaded = new Account(JsonUtils.getStringProperty(accJsonObject, "Name", "null"), JsonUtils.getStringProperty(accJsonObject, "UUID", "null"),
+								JsonUtils.getStringProperty(accJsonObject, "Refresh Token", "0"), loadType(JsonUtils.getIntProperty(accJsonObject, "Account Type", 0)));
+						loaded.setMsRefreshToken(JsonUtils.getStringProperty(accJsonObject, "Microsoft Refresh Token", ""));
+						accounts.add(loaded);
 					}
 				}
 			}

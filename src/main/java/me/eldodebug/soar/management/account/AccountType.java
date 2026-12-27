@@ -1,7 +1,7 @@
 package me.eldodebug.soar.management.account;
 
 public enum AccountType {
-	MICROSOFT(1), OFFLINE(0), TOKEN(2), LAUNCHER(3);
+	MICROSOFT(1), OFFLINE(0), TOKEN(2), LAUNCHER(3), COOKIE(4);
 	
 	private int id;
 	

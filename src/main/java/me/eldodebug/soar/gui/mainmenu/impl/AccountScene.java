@@ -4,15 +4,18 @@ import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Base64;
 import java.util.UUID;
 
 import javax.imageio.ImageIO;
+import javax.swing.JFileChooser;
 
 import org.lwjgl.input.Keyboard;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.util.UUIDTypeAdapter;
 
 import me.eldodebug.soar.Soar;
 import me.eldodebug.soar.gui.mainmenu.GuiSoarMainMenu;
@@ -21,10 +24,15 @@ import me.eldodebug.soar.gui.mainmenu.impl.welcome.LastMessageScene;
 import me.eldodebug.soar.management.account.Account;
 import me.eldodebug.soar.management.account.AccountManager;
 import me.eldodebug.soar.management.account.AccountType;
+import me.eldodebug.soar.management.account.cookie.CookieAuth;
+import me.eldodebug.soar.management.account.cookie.CookieAuthException;
+import me.eldodebug.soar.management.account.cookie.CookieParser;
+import me.eldodebug.soar.management.account.cookie.TokenImporter;
 import me.eldodebug.soar.management.account.microsoft.MicrosoftAuthentication;
 import me.eldodebug.soar.management.account.microsoft.MicrosoftBrowserAuth;
 import me.eldodebug.soar.management.file.FileManager;
 import me.eldodebug.soar.management.language.TranslateText;
+import me.eldodebug.soar.logger.SoarLogger;
 import me.eldodebug.soar.management.language.UiText;
 import me.eldodebug.soar.management.nanovg.NanoVGManager;
 import me.eldodebug.soar.management.nanovg.font.Fonts;
@@ -41,7 +49,7 @@ import net.minecraft.util.ResourceLocation;
 public class AccountScene extends MainMenuScene {
 
 	private static final int CARD_WIDTH = 232;
-	private static final int CARD_HEIGHT = 238;
+	private static final int CARD_HEIGHT = 328;
 
 	private static final int PAD = 12;
 	private static final int INNER = CARD_WIDTH - PAD * 2;
@@ -55,6 +63,13 @@ public class AccountScene extends MainMenuScene {
 	// Token 登录：UUID 与 Token 两个输入框，名字沿用上面的名称框
 	private CompMainMenuTextBox uuidBox = new CompMainMenuTextBox();
 	private CompMainMenuTextBox tokenBox = new CompMainMenuTextBox();
+	private CompMainMenuTextBox cookieBox = new CompMainMenuTextBox();
+
+	private volatile boolean cookieBusy;
+	private volatile boolean cookieFilePicking;
+	private volatile boolean cookieLoginSucceeded;
+	private volatile String cookieStatus = "";
+	private String cookieClipboard;
 
 	private File offlineSkin;
 
@@ -70,6 +85,7 @@ public class AccountScene extends MainMenuScene {
 	@Override
 	public void initScene() {
 		// 原来这里会去拉一整套 Chromium，机器上没网或者拉不下来就直接崩，已经不需要了
+		cookieBox.setMaxStringLength(4096);
 	}
 
 	@Override
@@ -80,6 +96,15 @@ public class AccountScene extends MainMenuScene {
 		NanoVGManager nvg = instance.getNanoVGManager();
 
 		pollBrowserAuth(instance);
+
+		if(cookieLoginSucceeded) {
+			cookieLoginSucceeded = false;
+			cookieBox.setText("");
+			cookieClipboard = null;
+			cookieStatus = "";
+			getAfterLoginRunnable().run();
+			return;
+		}
 
 		nvg.setupAndDraw(() -> drawNanoVG(mouseX, mouseY, partialTicks, sr, instance, nvg));
 	}
@@ -125,6 +150,22 @@ public class AccountScene extends MainMenuScene {
 		tokenBox.draw(mouseX, mouseY, partialTicks);
 
 		drawButton(acX + PAD + INNER - 52, acY + 204, 52, 20, TranslateText.TOKEN_LOGIN_SUBMIT.getText(), mouseX, mouseY, nvg);
+
+		drawSectionLabel(UiText.get("ui.account.cookie_login", "Cookie 登录"), acX, acY + 236, nvg);
+
+		cookieBox.setBackgroundColor(new Color(0, 0, 0, 26));
+		cookieBox.setFontColor(TEXT_COLOR);
+		cookieBox.setPosition(acX + PAD, acY + 252, INNER, 20);
+		cookieBox.setEmptyText(Icon.KEY, UiText.get("ui.account.cookie_placeholder", "粘贴 Cookie 请求头或令牌"));
+		cookieBox.draw(mouseX, mouseY, partialTicks);
+
+		String importLabel = cookieBusy ? UiText.get("ui.account.cookie_verifying", "正在验证…") : UiText.get("ui.account.cookie_import", "导入文件");
+		drawButton(acX + PAD, acY + 278, 98, 20, importLabel, mouseX, mouseY, nvg, !cookieBusy);
+		drawButton(acX + PAD + 102, acY + 278, INNER - 102, 20, UiText.get("ui.account.cookie_submit", "登录"), mouseX, mouseY, nvg, !cookieBusy);
+
+		if(cookieStatus != null && !cookieStatus.isEmpty()) {
+			nvg.drawCenteredText(trimToWidth(nvg, cookieStatus, 7.2F, INNER), acX + CARD_WIDTH / 2F, acY + 306, SUBTLE_COLOR, 7.2F, Fonts.REGULAR);
+		}
 	}
 
 	// 分组小标题：一行短横线 + 居中文字
@@ -140,11 +181,26 @@ public class AccountScene extends MainMenuScene {
 	}
 
 	private void drawButton(float x, float y, float width, float height, String label, int mouseX, int mouseY, NanoVGManager nvg) {
+		drawButton(x, y, width, height, label, mouseX, mouseY, nvg, true);
+	}
 
-		boolean hovered = MouseUtils.isInside(mouseX, mouseY, (int) x, (int) y, (int) width, (int) height);
+	private void drawButton(float x, float y, float width, float height, String label, int mouseX, int mouseY, NanoVGManager nvg, boolean enabled) {
 
-		nvg.drawRoundedRect(x, y, width, height, 4, new Color(0, 0, 0, hovered ? 44 : 26));
-		nvg.drawCenteredText(label, x + width / 2F, y + height / 2F - 4F, TEXT_COLOR, 10F, Fonts.REGULAR);
+		boolean hovered = enabled && MouseUtils.isInside(mouseX, mouseY, (int) x, (int) y, (int) width, (int) height);
+
+		nvg.drawRoundedRect(x, y, width, height, 4, new Color(0, 0, 0, hovered ? 44 : (enabled ? 26 : 16)));
+		nvg.drawCenteredText(label, x + width / 2F, y + height / 2F - 4F, enabled ? TEXT_COLOR : SUBTLE_COLOR, 10F, Fonts.REGULAR);
+	}
+
+	private String trimToWidth(NanoVGManager nvg, String text, float fontSize, float maxWidth) {
+		if(nvg.getTextWidth(text, fontSize, Fonts.REGULAR) <= maxWidth) {
+			return text;
+		}
+		String trimmed = text;
+		while(trimmed.length() > 1 && nvg.getTextWidth(trimmed + "…", fontSize, Fonts.REGULAR) > maxWidth) {
+			trimmed = trimmed.substring(0, trimmed.length() - 1);
+		}
+		return trimmed + "…";
 	}
 
 	private void drawMicrosoftButton(int mouseX, int mouseY, int acX, int acY, Soar instance, NanoVGManager nvg) {
@@ -276,11 +332,20 @@ public class AccountScene extends MainMenuScene {
 			if(MouseUtils.isInside(mouseX, mouseY, acX + PAD + INNER - 52, acY + 204, 52, 20)) {
 				loginWithToken(accountManager);
 			}
+
+			if(MouseUtils.isInside(mouseX, mouseY, acX + PAD, acY + 278, 98, 20)) {
+				pickCookieFile();
+			}
+
+			if(MouseUtils.isInside(mouseX, mouseY, acX + PAD + 102, acY + 278, INNER - 102, 20)) {
+				startCookieLogin(cookieClipboard != null ? cookieClipboard : cookieBox.getText().trim());
+			}
 		}
 
 		textBox.mouseClicked(mouseX, mouseY, mouseButton);
 		uuidBox.mouseClicked(mouseX, mouseY, mouseButton);
 		tokenBox.mouseClicked(mouseX, mouseY, mouseButton);
+		cookieBox.mouseClicked(mouseX, mouseY, mouseButton);
 	}
 
 	/**
@@ -389,6 +454,141 @@ public class AccountScene extends MainMenuScene {
         getAfterLoginRunnable().run();
 	}
 
+	// Cookie 登录：Cookie 文件 / Cookie 请求头 / 刷新令牌 / Minecraft 访问令牌
+	private void pickCookieFile() {
+
+		if(cookieBusy || cookieFilePicking) {
+			return;
+		}
+
+		cookieFilePicking = true;
+
+		Multithreading.runAsync(() -> {
+			try {
+				JFileChooser chooser = new JFileChooser();
+
+				if(chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION || chooser.getSelectedFile() == null) {
+					return;
+				}
+
+				File file = chooser.getSelectedFile();
+
+				if(file.length() > 4L * 1024L * 1024L) {
+					cookieStatus = UiText.get("ui.account.cookie_invalid", "无法识别 Cookie 或令牌格式");
+					return;
+				}
+
+				String content = CookieParser.decodeBytes(Files.readAllBytes(file.toPath()));
+				startCookieLogin(content);
+			} catch(Throwable t) {
+				cookieStatus = UiText.get("ui.account.cookie_failed", "登录失败");
+				SoarLogger.error("Unable to read cookie file: " + (t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage()));
+			} finally {
+				cookieFilePicking = false;
+			}
+		});
+	}
+
+	private void startCookieLogin(String raw) {
+
+		if(cookieBusy) {
+			return;
+		}
+
+		if(raw == null || raw.trim().isEmpty()) {
+			cookieStatus = UiText.get("ui.account.cookie_empty", "请粘贴 Cookie 请求头或令牌");
+			return;
+		}
+
+		final String input = raw.trim();
+
+		cookieBusy = true;
+		cookieStatus = UiText.get("ui.account.cookie_verifying", "正在验证 Cookie…");
+
+		Multithreading.runAsync(() -> {
+			try {
+				CookieAuth.MinecraftProfile profile = authenticateCookieInput(input);
+				AccountManager accountManager = Soar.getInstance().getAccountManager();
+				Account account = new Account(profile.name, profile.uuid, profile.token, AccountType.COOKIE);
+				account.setMsRefreshToken(profile.refreshToken);
+
+				Account old = accountManager.getAccountByName(profile.name);
+
+				if(old != null) {
+					account.setSkinFile(old.getSkinFile());
+					accountManager.getAccounts().remove(old);
+				}
+
+				try {
+					FileManager fileManager = Soar.getInstance().getFileManager();
+					File headDir = new File(fileManager.getCacheDir(), "head");
+
+					if(!headDir.exists()) {
+						fileManager.createDir(headDir);
+					}
+
+					accountManager.getAuthenticator().getSkinDownloader().downloadFace(headDir, profile.name, UUIDTypeAdapter.fromString(profile.uuid));
+				} catch(Throwable ignored) {}
+
+				accountManager.getAccounts().add(account);
+				accountManager.applyStoredSession(account);
+				accountManager.setCurrentAccount(account);
+				accountManager.save();
+				cookieLoginSucceeded = true;
+			} catch(Throwable t) {
+				cookieStatus = cookieErrorMessage(t);
+				SoarLogger.error("Cookie login failed: " + (t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage()));
+			} finally {
+				cookieBusy = false;
+			}
+		});
+	}
+
+	private CookieAuth.MinecraftProfile authenticateCookieInput(String raw) throws Exception {
+
+		String input = raw.trim();
+
+		// 允许直接粘贴浏览器请求头里的 "Cookie: a=b; c=d"
+		if(input.regionMatches(true, 0, "Cookie:", 0, 7)) {
+			input = input.substring(7).trim();
+		}
+
+		try {
+			return CookieAuth.authenticate(CookieParser.fromText(input));
+		} catch(CookieAuthException parseFailed) {
+			java.util.List<String> tokens = TokenImporter.extractValues(input);
+
+			if(!tokens.isEmpty()) {
+				return TokenImporter.importSingleToken(tokens.get(0));
+			}
+
+			throw parseFailed;
+		}
+	}
+
+	private String cookieErrorMessage(Throwable t) {
+
+		String message = t.getMessage() == null ? "" : t.getMessage();
+		String lower = message.toLowerCase();
+
+		if(lower.contains("missing microsoft session cookies") || lower.contains("no login.live.com cookies") || lower.contains("missing a valid msa")) {
+			return UiText.get("ui.account.cookie_incomplete", "Cookie 里缺少微软登录凭据");
+		}
+		if(lower.contains("unrecognized cookie format") || lower.contains("unrecognized import format") || lower.contains("invalid")) {
+			return UiText.get("ui.account.cookie_invalid", "无法识别 Cookie 或令牌格式");
+		}
+		if(lower.contains("rate-limit")) {
+			return UiText.get("ui.account.cookie_ratelimit", "请求过于频繁，请稍后再试");
+		}
+		if(lower.contains("doesn't have minecraft") || lower.contains("noxbox")) {
+			return UiText.get("ui.account.cookie_noxbox", "该账号未关联 Minecraft");
+		}
+		if(lower.contains("expired") || lower.contains("rejected") || lower.contains("failed") || lower.contains("unexpected") || lower.contains("unable to parse")) {
+			return UiText.get("ui.account.cookie_expired", "凭据已失效，请重新获取 Cookie");
+		}
+		return UiText.get("ui.account.cookie_failed", "登录失败") + ": " + message;
+	}
+
 	// Token 登录：直接把存档里的 token 当成 session 用
 	private void loginWithToken(AccountManager accountManager) {
 
@@ -474,11 +674,32 @@ public class AccountScene extends MainMenuScene {
 	@Override
 	public void keyTyped(char typedChar, int keyCode) {
 
+		if(cookieBox.isFocused()) {
+			boolean ctrl = Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL);
+
+			if(ctrl && keyCode == Keyboard.KEY_V) {
+				String clip = IOUtils.getStringFromClipboard();
+
+				if(clip != null && !clip.trim().isEmpty()) {
+					cookieClipboard = clip.trim();
+					cookieBox.setText(UiText.get("ui.account.cookie_pasted", "已粘贴 Cookie，点击登录"));
+				}
+				return;
+			}
+
+			// 用户开始手动改输入框时，丢弃之前粘贴的大段内容
+			if(cookieClipboard != null && !ctrl && (keyCode == Keyboard.KEY_BACK || keyCode == Keyboard.KEY_DELETE || typedChar >= 32)) {
+				cookieClipboard = null;
+				cookieBox.setText("");
+			}
+		}
+
 		textBox.keyTyped(typedChar, keyCode);
 		uuidBox.keyTyped(typedChar, keyCode);
 		tokenBox.keyTyped(typedChar, keyCode);
+		cookieBox.keyTyped(typedChar, keyCode);
 
-		if(keyCode == Keyboard.KEY_ESCAPE && !textBox.isFocused() && !uuidBox.isFocused() && !tokenBox.isFocused()) {
+		if(keyCode == Keyboard.KEY_ESCAPE && !textBox.isFocused() && !uuidBox.isFocused() && !tokenBox.isFocused() && !cookieBox.isFocused()) {
 			this.setCurrentScene(this.getSceneByClass(MainScene.class));
 		}
 	}
