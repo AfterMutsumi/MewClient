@@ -9,7 +9,7 @@
 
 ## 安装
 
-从 [Releases](https://github.com/AfterMutsumi/SoarClient-Custom/releases/latest) 下载最新的 `MewClient-1.8.9-Lite.zip`，完整解压到任意目录，然后二选一：
+从 [Releases](https://github.com/AfterMutsumi/MewClient/releases/latest) 下载最新的 `MewClient-1.8.9-Lite.zip`，完整解压到任意目录，然后二选一：
 
 ### 方式一：手动拖入（最直接）
 把要安装的 `.minecraft` 文件夹拖到 `install.bat` 图标上，安装器会直接安装到拖入的目录，不再自动改投 C 盘。

@@ -11,7 +11,7 @@ Upstream copyright belongs to EldoDebug and all Soar Client contributors.
 
 ## Install
 
-Download the latest `MewClient-1.8.9-Lite.zip` from [Releases](https://github.com/AfterMutsumi/SoarClient-Custom/releases/latest), extract it completely, then choose one:
+Download the latest `MewClient-1.8.9-Lite.zip` from [Releases](https://github.com/AfterMutsumi/MewClient/releases/latest), extract it completely, then choose one:
 
 ### Option 1 — drag in manually
 Drag the `.minecraft` folder you want onto `install.bat`. The installer uses exactly that folder; it will no longer silently redirect to the C: drive.
