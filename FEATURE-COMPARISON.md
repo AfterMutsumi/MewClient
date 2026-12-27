@@ -1,4 +1,4 @@
-# 功能差异对照：Legacy-SoarClient / SoarClient-Custom / Soar 8.0
+# 功能差异对照：Legacy-SoarClient / Mew Client（原 SoarClient-Custom）/ Soar 8.0
 
 本文回答一个问题：**本项目和 Soar 8.0 到底谁做了什么，本项目有没有抄 8.0。**
 
@@ -8,7 +8,7 @@
 | 简称 | 仓库 | 基线 |
 |---|---|---|
 | 上游 / Legacy | `Soar-Client/Legacy-SoarClient` | 提交 `cd02a9e`（tag `v7.1.2` = `91f93fc`） |
-| 本项目 / fork | `AfterMutsumi/SoarClient-Custom` | 提交 `HEAD` |
+| 本项目 / fork | `AfterMutsumi/MewClient`（原名 SoarClient-Custom） | 提交 `HEAD` |
 | v8 / Soar 8.0 | `Soar-Client/Discontinued-SoarClient-v8.0` | `main` 头提交 `a757238` |
 
 ## 一、三方平台与代码规模

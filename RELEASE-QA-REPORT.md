@@ -1,3 +1,9 @@
+> ## 历史质量检查 · 仅适用于旧版 SoarClient-Custom v7.1.2
+>
+> **适用对象：2026-12-08 检查的旧版 `SoarClient-Custom`（旧仓库名 `AfterMutsumi/SoarClient-Custom`），检查提交 `cf06909`。**
+> 本文件是历史记录，为保留可追溯性不改写正文；文中旧项目名、旧仓库地址、旧提交号、旧 Release（`v7.1.2`）与资产信息均属于当时检查对象。
+> **它不是当前 Mew Client 1.8.9（仓库 `AfterMutsumi/MewClient`，发行 `v1.8.9-mew.1`）的质量检查报告，也不能作为当前版本的测试或发布验收依据。当前版本尚未单独出具完整 QA 报告。**
+
 # SoarClient-Custom 发布质量检查报告（最后一轮）
 
 检查时间：2026-12-08

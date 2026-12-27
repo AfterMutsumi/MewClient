@@ -1,3 +1,9 @@
+> ## 历史审计 · 仅适用于旧版 SoarClient-Custom v7.1.2
+>
+> **适用对象：2026-12-07 至 2026-12-12 审计的旧版 `SoarClient-Custom` / `v7.1.2`（旧仓库名 `AfterMutsumi/SoarClient-Custom`）。**
+> 本文件是历史记录，为保留可追溯性不改写正文；文中旧项目名、旧仓库地址、旧提交号、旧构建哈希和 `SoarClient-7.1.2-Lite.zip` 等资产信息均属于当时审计对象。
+> **它不是当前 Mew Client 1.8.9（仓库 `AfterMutsumi/MewClient`，发行 `v1.8.9-mew.1`）的发布审计报告，也不能作为当前版本的合规或发布验收依据。当前版本尚未单独出具发布审计。**
+
 # SoarClient-Custom 发布前审计报告
 
 审计对象：`D:/DSH lele/dango`（GitHub `AfterMutsumi/SoarClient-Custom`，**PUBLIC**（2026-12-12 重写 git 历史并替换 JavaFX 后公开；此前 2026-12-08 曾公开又改回私有），分支 `main`）

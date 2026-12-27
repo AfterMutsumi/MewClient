@@ -1,6 +1,6 @@
 # 第三方组件与资产说明
 
-本文件适用于 **SoarClient-Custom**。项目按 GNU LGPL v3 分发（见 [LICENSE](LICENSE)），
+本文件适用于 **Mew Client**（原名 SoarClient-Custom）。项目按 GNU LGPL v3 分发（见 [LICENSE](LICENSE)），
 许可证全文集中在 [licenses/](licenses/)，逐项结论见 [licenses/THIRD-PARTY-NOTICES.md](licenses/THIRD-PARTY-NOTICES.md)。
 本文件不含 HitFX 相关内容 —— 该功能已从本项目移除。
 

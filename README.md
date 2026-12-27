@@ -3,6 +3,8 @@
 面向 Minecraft 1.8.9 的客户端（原名 SoarClient-Custom），[Soar-Client/Legacy-SoarClient](https://github.com/Soar-Client/Legacy-SoarClient) 的个人维护衍生版。
 非官方发布，与上游团队无关；上游版权归 EldoDebug 与 Soar Client 全体贡献者。
 
+**运行环境**：原版 Minecraft 1.8.9 + LaunchWrapper + Mixin，不需要安装 Forge（ForgeGradle 只作为源码构建工具，不是运行依赖）。
+
 - 许可：GNU LGPL v3（沿用上游，见 [LICENSE](LICENSE)）
 - English: [README.en.md](README.en.md)
 - 问题反馈请在本仓库 Issue 提出，不要打扰上游项目
@@ -50,7 +52,9 @@ OptiFine 在 1.8.9 上不是把安装器原文件放进目录就能生效，必�
 模组菜单的音乐分类与主菜单音乐岛接管 **DangoMusic 1.8.0**，本地与网易云两路都在里面：首页、搜索、歌单、队列、收藏、歌词、播放条拖动、统一音量滑条。快捷键 `M` 开关音乐界面。
 
 ### 驾驶舱歌词遮罩
-`1.8.9-MewClient` 中 Dango 驾驶舱歌词使用一整张连续磨砂遮罩：按每行实际换行与当前实时字号计算宽度，原文/译文取较宽者；行与行之间用连续 SDF 轮廓圆润连接；上下行按可见度平滑淡出；局部明暗由 GPU 64×64 九点采样的感知亮度风险图驱动；局部模糊与压暗独立控制，模糊在轻度与整层两级干净 Kawase 模糊间渐变，压暗回补自色高光避免发灰，不逐行叠加模糊块。
+`1.8.9-MewClient` 中 Dango 驾驶舱歌词使用一整张连续磨砂遮罩：按每行实际换行与当前实时字号计算宽度，原文/译文取较宽者；行与行之间用连续 SDF 轮廓圆润连接；上下行按可见度平滑淡出；局部明暗由 GPU 64×64 九点采样的感知亮度风险图驱动；局部模糊与压暗独立控制，模糊在轻度与整层两级 Kawase 模糊间渐变，压暗加入自色高光回补，不逐行叠加模糊块。
+
+> **视觉验收说明**：以上只描述当前代码实现与参数，不等于最终视觉质量验收。外轮廓是否真正贴合每一行歌词长度、天空与草地是否在同一遮罩内呈现自然局部明暗、模糊背景是否干净通透而不发灰发脏，这三项必须用当前版本的实机画面或录屏验收；当前版本尚未完成这三项视觉验收。
 
 ### 界面与渲染
 - 重绘模组菜单：分类岛、标题辉光、图标体系、主题色统一，版本徽章显示 **Mew Client**；搜索结果按相关度重排，命中项飞到第一位、其余让位，新结果按排名逐层飞入。
@@ -73,7 +77,7 @@ gradlew.bat setupDecompWorkspace
 gradlew.bat build --offline
 ```
 
-产物在 `build/libs/SoarClient-Release.jar`。仓库自带 `libs/` 下七个 jar，靠 ForgeGradle 默认加入类路径，**不要删除该目录**。
+产物在 `build/libs/SoarClient-Release.jar`。仓库自带 `libs/` 下七个 jar，靠 ForgeGradle 默认加入类路径，**不要删除该目录**。ForgeGradle 仅用于开发期映射与打包，运行时是原版 1.8.9 + LaunchWrapper + Mixin，不需要安装 Forge。
 
 发版可用 `一键构建.bat`：构建 → 缝合 → 部署到启动器 → 同步版本清单。
 

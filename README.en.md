@@ -5,6 +5,8 @@ A Minecraft 1.8.9 client — a personally maintained fork of
 Unofficial build, not affiliated with or endorsed by the upstream team.
 Upstream copyright belongs to EldoDebug and all Soar Client contributors.
 
+**Runtime**: vanilla Minecraft 1.8.9 + LaunchWrapper + Mixin. Forge is not required (ForgeGradle is build tooling only, not a runtime dependency).
+
 - License: GNU LGPL v3 (inherited from upstream, see [LICENSE](LICENSE))
 - 中文说明: [README.md](README.md)
 - Please open issues in this repository, not upstream
@@ -48,7 +50,9 @@ After linking, fully restart the launcher and start `1.8.9-MewClient`; OptiFine 
 
 ## Features
 
-- **DangoMusic 1.8.0 cockpit lyrics**: a single connected frosted-glass silhouette whose row widths follow actual wrapped text and the live current-line font scale (original text or translation, whichever is wider), with smooth SDF joins, vertical fades and a GPU 64×64 nine-tap perceived-brightness risk map with independent local blur (mild/full clean Kawase levels) and highlight-preserving dimming.
+- **DangoMusic 1.8.0 cockpit lyrics**: a single connected frosted-glass silhouette whose row widths follow actual wrapped text and the live current-line font scale (original text or translation, whichever is wider), with smooth SDF joins, vertical fades and a GPU 64×64 nine-tap perceived-brightness risk map with independent local blur (mild/full Kawase levels) and self-colour highlight rollback for dimming.
+
+> **Visual acceptance note**: the description above documents the implementation and parameters, not final visual quality. Whether the silhouette hugs each lyric line, whether sky and grass get natural local contrast in one mask, and whether the blur looks clean and clear rather than grey or muddy must be verified on real current-version gameplay footage or recordings. These three visual checks are still pending for the current build.
 - **Redrawn mod menu**: island categories, header glow, icon system, Mew Client version badge, smooth scroll-boundary fades, an interruptible damped-spring transition for secondary setting pages, and relevance-ordered search results that reorder with fly-in transitions (best match moves to the first, highest slot; others yield; new entries stagger in).
 - **HUD editor**: right-side layer panel opens on click, collapses on blank click, with slimmer styling.
 - **F3 debug screen**: custom HUD, HUD backdrop blur and notifications are skipped while F3 is open so the vanilla debug overlay stays on top.
@@ -64,7 +68,7 @@ gradlew.bat setupDecompWorkspace
 gradlew.bat build --offline
 ```
 
-Output: `build/libs/SoarClient-Release.jar`. Keep the seven jars under `libs/`.
+Output: `build/libs/SoarClient-Release.jar`. Keep the seven jars under `libs/`. ForgeGradle is used only for development mappings and packaging; runtime is vanilla 1.8.9 + LaunchWrapper + Mixin and does not require Forge.
 
 ## License
 
