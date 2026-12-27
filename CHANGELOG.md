@@ -12,6 +12,15 @@
 
 ## 2026-12-27
 
+### 菜单模糊开关与启动窗口修复
+
+- **菜单模糊总开关生效**：
+- 模组菜单（GuiModMenu）自身无条件调用 `BlurUtils.drawBlurScreen` 做整层 Kawase 磨砂，完全绕过了 `MenuBlurMod` 开关；现在只有 `MenuBlurMod.getInstance()` 存在且已开启时才请求菜单背景模糊，关闭后立即回到清晰背景，不再残留模糊。
+- **启动 S 图标阶段放大窗口不再卡住**：
+- `GuiSplashScreen.draw()` 的 1 秒循环此前在循环外只创建一次 `ScaledResolution` 和离屏 framebuffer；期间放大窗口时既不执行 `Minecraft.resize`，也不重建 FBO，导致旧尺寸画面只留在左上角、其余区域黑/白闪烁。现在每帧 `updateDisplay()` 后比较 `Display.getWidth/Height` 与 Minecraft 尺寸，变化时调用 `resizeWindow`（同步窗口/事件），并重新生成 `ScaledResolution` 与 framebuffer 再绘制。
+
+
+
 ### 重新发布（Mew Client 1.8.9）
 
 > **实现方案 ≠ 视觉验收**：本段记录的是代码、参数、构建与安装流程的实际改动；Dango 驾驶舱遮罩的三项视觉问题——外轮廓贴合歌词长度、天空/草地同一遮罩内局部明暗自然、模糊干净通透不灰不脏——不能由源码或文档证明，仍须用当前版本实机画面/录屏确认，当前尚未完成视觉验收。
@@ -53,7 +62,7 @@
 - **HUD 颜色**：每帧 HUD 开始与 EventRender2D 前直接写 raw GL 白色并关闭残留光照/雾；Dango 绘制边界恢复颜色、纹理与混合状态，降低切换视角 HUD 变灰的概率。
 - **动画与聊天**：聊天恢复原生绘制位置（撤销会上移到顶部的提前绘制实验）；二级页弹簧动画替换 600ms 重置式缓动。
 - **Free Look**：本轮多次实验后已完整还原为仓库原始实现（`FreelookMod.java` 与基线一致，自定义淡入淡出/相机/隐藏模型注入全部移除）。
-- **构建产物**：`soarclient-mewclient.jar` 42,727,274 B / SHA-1 `17d7111af34392c47004b72f68975ff4ed9cd448`。
+- **构建产物**：`soarclient-mewclient.jar` 42,727,609 B / SHA-1 `c3d97d3e43b3c3f1f031b78376dce2ea371520f4`。
 
 ## 2026-12-19
 

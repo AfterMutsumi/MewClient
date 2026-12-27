@@ -27,10 +27,6 @@ public class GuiSplashScreen {
 	
 	public void draw() {
 		
-		framebuffer = GlUtils.createFrameBuffer(framebuffer);
-		
-		ScaledResolution sr = new ScaledResolution(mc);
-		int scaleFactor = sr.getScaleFactor();
 		NanoVGManager nvg = new NanoVGManager();
 		
 		if(fadeAnimation == null) {
@@ -42,6 +38,18 @@ public class GuiSplashScreen {
 		mc.updateDisplay();
 		
 		while (!fadeAnimation.isDone(Direction.FORWARDS)) {
+			mc.updateDisplay();
+			// 启动画面期间放大/还原窗口：立刻同步 Minecraft 尺寸、ScaledResolution 和离屏 FBO。
+			try {
+				int displayW = org.lwjgl.opengl.Display.getWidth();
+				int displayH = org.lwjgl.opengl.Display.getHeight();
+				if(displayW > 0 && displayH > 0 && (displayW != mc.displayWidth || displayH != mc.displayHeight)) {
+					((me.eldodebug.soar.injection.interfaces.IMixinMinecraft) mc).resizeWindow(displayW, displayH);
+				}
+			} catch (Throwable ignored) {}
+			ScaledResolution sr = new ScaledResolution(mc);
+			int scaleFactor = sr.getScaleFactor();
+			framebuffer = GlUtils.createFrameBuffer(framebuffer);
 			
 	        framebuffer.framebufferClear();
 	        framebuffer.bindFramebuffer(true);

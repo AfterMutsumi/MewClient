@@ -8,6 +8,7 @@ import java.util.HashMap;
 
 import org.lwjgl.input.Keyboard;
 
+import me.eldodebug.soar.management.mods.impl.MenuBlurMod;
 import me.eldodebug.soar.Soar;
 import me.eldodebug.soar.gui.GuiEditHUD;
 import me.eldodebug.soar.gui.modmenu.category.Category;
@@ -426,11 +427,13 @@ categories.add(new ProfileCategory(this));
 		float frostEnd = (screenY + (headerHeight + HEADER_FROST_DEPTH) * displayScale / guiScale)
 				/ Math.max(1F, blurRes.getScaledHeight());
 
-				// 整个功能菜单背景走手写 Kawase 均匀磨砂；顶栏的玻璃渐变仍由 header ramp 叠加，
-		// 旧版「上糊下清」深度遮罩只给 MenuBlurMod 白名单里的原版界面用。
-		BlurUtils.setFrostMask(0F, 1F, 0F);
-		BlurUtils.setFrostInvert(false);
-		BlurUtils.drawBlurScreen(blurRadius);
+				// 功能菜单背景的 Kawase 磨砂也受「菜单模糊」总开关控制：关掉模组后不再给菜单铺任何模糊。
+		MenuBlurMod menuBlur = MenuBlurMod.getInstance();
+		if(menuBlur != null && menuBlur.isToggled() && blurRadius > 0.01F) {
+			BlurUtils.setFrostMask(0F, 1F, 0F);
+			BlurUtils.setFrostInvert(false);
+			BlurUtils.drawBlurScreen(blurRadius);
+		}
 
 		screenAnimation.wrap(() -> {
 			nvg.translate(screenX, screenY);
