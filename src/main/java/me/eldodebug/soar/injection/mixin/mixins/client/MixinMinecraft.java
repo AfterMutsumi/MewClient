@@ -22,6 +22,7 @@ import me.eldodebug.soar.injection.interfaces.IMixinGuiScreen;
 import me.eldodebug.soar.injection.interfaces.IMixinMinecraft;
 import me.eldodebug.soar.management.event.impl.EventClickMouse;
 import me.eldodebug.soar.management.event.impl.EventKey;
+import me.eldodebug.soar.management.music.MusicGate;
 import me.eldodebug.soar.management.event.impl.EventPreRenderTick;
 import me.eldodebug.soar.management.event.impl.EventRenderTick;
 import me.eldodebug.soar.management.event.impl.EventScrollMouse;
@@ -38,6 +39,7 @@ import me.eldodebug.soar.utils.render.BlurUtils;
 import me.eldodebug.soar.viaversion.fixes.AttackOrder;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.client.gui.GuiIngameMenu;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.multiplayer.PlayerControllerMP;
@@ -316,6 +318,13 @@ public abstract class MixinMinecraft implements IMixinMinecraft {
     public void displayGuiScreenInject(GuiScreen guiScreenIn, CallbackInfo ci) {
     	if(guiScreenIn instanceof GuiMainMenu) {
 			displayGuiScreen(Soar.getInstance().getApi().getMainMenu());
+			return;
+		}
+    	// ESC opens the in-game pause menu: pause active players. Closing that menu back to game resumes only what it paused.
+    	if(guiScreenIn instanceof GuiIngameMenu) {
+    		MusicGate.pauseForMenu();
+    	}else if(guiScreenIn == null) {
+    		MusicGate.resumeAfterPauseMenu();
     	}
     }
     

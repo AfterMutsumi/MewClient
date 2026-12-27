@@ -81,6 +81,11 @@ public final class MusicGate {
      * <p>恢复前重新判状态：就算占了位，只要用户在这期间把播放状态改掉了
      * （本地被 stop、网易云被切到播放中），这里就不会再动它。</p>
      */
+    /** ESC 暂停菜单关闭、回到游戏时调用：只恢复被暂停菜单按下去的那几路，不碰用户手动暂停的播放器。 */
+    public static void resumeAfterPauseMenu() {
+        resumeOnWorldJoin();
+    }
+
     public static void resumeOnWorldJoin() {
 
         if(pending == 0) {
