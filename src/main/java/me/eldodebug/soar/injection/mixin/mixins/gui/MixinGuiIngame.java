@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.lwjgl.opengl.GL11;
 
+import me.eldodebug.soar.management.mods.HudBottomLayout;
 import me.eldodebug.soar.gui.GuiEditHUD;
 import me.eldodebug.soar.gui.modmenu.GuiModMenu;
 import me.eldodebug.soar.injection.interfaces.IMixinGuiIngame;
@@ -101,6 +102,7 @@ public abstract class MixinGuiIngame implements IMixinGuiIngame {
 		
 		// F3 调试界面由原版在 renderGameOverlay 内先画；自定义 HUD 不能再盖在它上面。
 		if(!(mc.currentScreen instanceof GuiEditHUD) && !mc.gameSettings.showDebugInfo) {
+			HudBottomLayout.resolve();
 			HudBackdropBlur.prepare();
 			new EventRender2D(partialTicks).call();
 			if(!(mc.currentScreen instanceof GuiModMenu)) {

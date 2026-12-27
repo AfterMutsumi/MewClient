@@ -63,6 +63,10 @@ public class HUDMod extends Mod implements HudLayerProvider {
 	/** 锚定时距离对应边的像素距离（右/下）。 */
 	private int anchorGapX, anchorGapY;
 
+	/** 贴底 HUD 被小窗避让逻辑吸附到热键栏左侧/右侧后，记住相对热键栏左缘的 X 偏移。 */
+	private boolean hotbarDocked;
+	private int hotbarOffsetX;
+
 	/**
 	 * 上一帧量到的右边距/下边距，用来区分「真的贴边」和「这一帧恰好路过」。
 	 */
@@ -585,6 +589,12 @@ public class HUDMod extends Mod implements HudLayerProvider {
 		}
 	}
 
+	public boolean isHotbarDocked() { return hotbarDocked; }
+	public int getHotbarOffsetX() { return hotbarOffsetX; }
+	public void dockToHotbar(int offsetX) { this.hotbarDocked = true; this.hotbarOffsetX = offsetX; }
+	public void clearHotbarDock() { this.hotbarDocked = false; this.hotbarOffsetX = 0; }
+	public void restoreHotbarDock(boolean docked, int offsetX) { this.hotbarDocked = docked; this.hotbarOffsetX = docked ? offsetX : 0; }
+
 	public boolean isDragging() {
 		return dragging;
 	}
@@ -597,6 +607,7 @@ public class HUDMod extends Mod implements HudLayerProvider {
 		// 「用户真正放下的位置」重新判定，而不是继承上一次贴边的结论。
 		if(dragging) {
 			clearAnchor();
+			clearHotbarDock();
 		}
 	}
 

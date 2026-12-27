@@ -147,6 +147,8 @@ public class ProfileManager {
 					mJsonObject.addProperty("AnchorBottom", hMod.isAnchorBottom());
 					mJsonObject.addProperty("AnchorGapX", hMod.getAnchorGapX());
 					mJsonObject.addProperty("AnchorGapY", hMod.getAnchorGapY());
+					mJsonObject.addProperty("HotbarDocked", hMod.isHotbarDocked());
+					mJsonObject.addProperty("HotbarOffsetX", hMod.getHotbarOffsetX());
 				}
 				
 				modJsonObject.add(m.getNameKey(), mJsonObject);
@@ -299,6 +301,8 @@ public class ProfileManager {
 								JsonUtils.getBooleanProperty(mJsonObject, "AnchorBottom", false),
 								JsonUtils.getIntProperty(mJsonObject, "AnchorGapX", 0),
 								JsonUtils.getIntProperty(mJsonObject, "AnchorGapY", 0));
+						hMod.restoreHotbarDock(JsonUtils.getBooleanProperty(mJsonObject, "HotbarDocked", false),
+								JsonUtils.getIntProperty(mJsonObject, "HotbarOffsetX", 0));
 					}
 					
 					if(modManager.getSettingsByMod(m) != null) {

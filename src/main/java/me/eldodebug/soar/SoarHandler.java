@@ -25,6 +25,7 @@ import me.eldodebug.soar.management.event.impl.EventTick;
 import me.eldodebug.soar.management.event.impl.EventUpdateFramebufferSize;
 import me.eldodebug.soar.management.event.impl.EventUpdate;
 import me.eldodebug.soar.management.mods.HUDMod;
+import me.eldodebug.soar.management.mods.HudBottomLayout;
 import me.eldodebug.soar.management.mods.Mod;
 import me.eldodebug.soar.management.music.MusicGate;
 import me.eldodebug.soar.management.profile.Profile;
@@ -72,6 +73,7 @@ public class SoarHandler {
 		for(Mod m : instance.getModManager().getHudMods()) {
 			((HUDMod) m).onScreenResized();
 		}
+		HudBottomLayout.resolve();
 	}
 	
 	/**

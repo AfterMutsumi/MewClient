@@ -322,6 +322,10 @@ public class DangoBridge implements me.eldodebug.soar.management.mods.HudLayerPr
     private static Method cockpitSmoothWidthMethod;
     private static boolean cockpitTextMeasureBound;
     private static boolean cockpitMaskFailureLogged;
+    private static long cockpitMetricsNanos;
+    private static boolean cockpitMetricsInit;
+    private static float cockpitBackdropLum = 0.25F;
+    private static float cockpitBackdropChroma = 0.15F;
 
     /** 绑定 LyricsModule.side(SideLyrics) 与 SideLyrics.last(Frame)，并尝试绑定 Dango 自身文字宽度测量。 */
     private static boolean bindCockpitLayout() {
@@ -481,7 +485,17 @@ public class DangoBridge implements me.eldodebug.soar.management.mods.HudLayerPr
             float maskAlpha = Math.max(0.0F, Math.min(1.0F, appear));
             float temporalAlpha = 1.0F - (float) Math.exp(-dt / 0.12F);
             // 行内平台 + 行间圆滑过渡；统一 SDF 遮罩状态由 Dango appear 整体淡出。
-            KawaseBlur.renderContourMask(14.0F * scale, regionX, regionY, regionW, regionH, 19.0F * scale, 6.0F * scale, maskAlpha, cockpitRowRects, cockpitRowFades, 8.0F * scale, temporalAlpha);
+            // 自适应歌词：采样文字背后的真实画面亮度/饱和度，驱动实心字的对比度与柔光强度；不再铺亚克力模糊底。
+            long metricNow = System.nanoTime();
+            if(!cockpitMetricsInit || metricNow - cockpitMetricsNanos > 120000000L) {
+                float[] metrics = new float[2];
+                sampleBackdropMetrics(Minecraft.getMinecraft(), Math.round(regionX), Math.round(regionY), Math.round(regionW), Math.round(regionH), metrics);
+                cockpitBackdropLum = metrics[0];
+                cockpitBackdropChroma = metrics[1];
+                cockpitMetricsNanos = metricNow;
+                cockpitMetricsInit = true;
+            }
+            DangoCockpitGlow.update(cockpitBackdropLum, cockpitBackdropChroma, dt);
         } catch (Throwable t) {
             cockpitMaskFailureLogged = true;
             java.io.StringWriter sw = new java.io.StringWriter();

@@ -279,16 +279,13 @@ public class ModuleCategory extends Category {
 			setCanClose(true);
 		}
 
-		float browserOffset = -(1.0F - settingProgress) * getWidth() * 0.10F;
-		lastBrowserOffset = browserOffset;
-
-		// 二级页完全展开后不再绘制铺在底下的浏览器，避免圆角卡片四周露出旧列表
-		if(!(openSetting && settingProgress <= 0.0001F)) {
-			nvg.save();
-			nvg.translate(browserOffset, 0);
-			drawBrowser(mouseX, mouseY, partialTicks);
-			nvg.restore();
-		}
+		// 一级列表始终保留在底层且固定不动；二级设置页作为右侧浮层滑入，
+		// 左侧留出一级列表的可见区域，不再在展开后整块消失。
+		lastBrowserOffset = 0F;
+		nvg.save();
+		boolean browserHoverable = currentMod == null;
+		drawBrowser(browserHoverable ? mouseX : -10000, browserHoverable ? mouseY : -10000, partialTicks);
+		nvg.restore();
 
 		if(currentMod != null) {
 			nvg.save();
@@ -956,12 +953,27 @@ public class ModuleCategory extends Category {
 				getStarCenterY(cardY) - (STAR_SIZE / 2F), STAR_SIZE, STAR_SIZE);
 	}
 
+	private float settingPeekWidth() {
+		float w = getWidth();
+		return Math.max(0F, Math.min(Math.min(232F, w * 0.30F), w - 440F));
+	}
+
+	private float settingPanelX() {
+		float peek = settingPeekWidth();
+		return getX() + peek + (peek > 0F ? 8F : 24F);
+	}
+
+	private float settingPanelWidth() {
+		float peek = settingPeekWidth();
+		return getWidth() - peek - (peek > 0F ? 32F : 48F);
+	}
+
 	private void drawSettingPage(int mouseX, int mouseY, float partialTicks) {
 
 		NanoVGManager nvg = Soar.getInstance().getNanoVGManager();
-		float panelX = getX() + 24F;
+		float panelX = settingPanelX();
 		float panelY = getY() + 8F;
-		float panelWidth = getWidth() - 48F;
+		float panelWidth = settingPanelWidth();
 		float panelHeight = getHeight() - 16F;
 		float listTop = panelY + 66F;
 		float listHeight = panelHeight - 78F;
@@ -1306,9 +1318,9 @@ public class ModuleCategory extends Category {
 
 	private void handleSettingClick(int mouseX, int mouseY, int mouseButton) {
 
-		float panelX = getX() + 24F;
+		float panelX = settingPanelX();
 		float panelY = getY() + 8F;
-		float panelWidth = getWidth() - 48F;
+		float panelWidth = settingPanelWidth();
 		float panelHeight = getHeight() - 16F;
 		float listTop = panelY + 66F;
 		float listHeight = panelHeight - 78F;

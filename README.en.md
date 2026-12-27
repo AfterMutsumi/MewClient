@@ -50,11 +50,7 @@ After linking, fully restart the launcher and start `1.8.9-MewClient`; OptiFine 
 
 ## Features
 
-- **DangoMusic 1.8.0 cockpit lyrics**: a single connected frosted-glass silhouette whose row widths follow actual wrapped text and the live current-line font scale (original text or translation, whichever is wider), with smooth SDF joins, vertical fades and a GPU 64×64 nine-tap perceived-brightness risk map with independent local blur (mild/full Kawase levels) and a translucent cool acrylic film layered over the clean blur with chroma restoration instead of multiplying the background RGB down.
-
-- Solid cockpit lyrics now disable Dango's additive halo and cap emission to avoid blown-out text over bright/highly saturated backdrops; visual confirmation in-game is still pending.
-
-> **Visual acceptance note**: the description above documents the implementation and parameters, not final visual quality. Whether the silhouette hugs each lyric line, whether sky and grass get natural local contrast in one mask, and whether the blur looks clean and clear rather than grey or muddy must be verified on real current-version gameplay footage or recordings. These three visual checks are still pending for the current build.
+- **DangoMusic 1.8.0 cockpit lyrics**: no frosted acrylic backdrop is drawn behind cockpit lyrics anymore. Instead the text style adapts to the sampled backdrop (~every 120 ms, smoothed over time): on dark/normal grass backdrops it keeps light themed ink; on bright sky-like backdrops it switches to darker neutral ink for contrast. A faint additive halo is allowed only on dark, low-saturation backdrops; bright or vivid backdrops get almost no halo and strongly reduced emission so additive light no longer blows out.
 - **Redrawn mod menu**: island categories, header glow, icon system, Mew Client version badge, smooth scroll-boundary fades, an interruptible damped-spring transition shared by the mod settings, profiles and settings secondary pages, English/Chinese/Japanese UI strings across Home, Music and account status,  and relevance-ordered search results that reorder with fly-in transitions (best match moves to the first, highest slot; others yield; new entries stagger in).
 - **HUD editor**: right-side layer panel opens on click, collapses on blank click, with slimmer styling.
 - **F3 debug screen**: custom HUD, HUD backdrop blur and notifications are skipped while F3 is open so the vanilla debug overlay stays on top.
