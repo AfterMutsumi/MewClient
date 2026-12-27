@@ -164,14 +164,14 @@ public final class KawaseBlur {
 			"            if (cov <= 0.001) discard;\n" +
 			"            vec2 ruv = clamp((p - uRegion.xy) / vec2(max(uRegion.z, 1.0), max(uRegion.w, 1.0)), vec2(0.0), vec2(1.0));\n" +
 			"            float risk = clamp(texture2D(uRiskTex, ruv).r, 0.0, 1.0);\n" +
-			"            // 压暗与模糊各自独立映射：亮部压暗更强，模糊从轻度到整层渐变。\n" +
+			"            // Independent curves: dim peaks on bright areas; blur blends mild to full.\n" +
 			"            float dimT = smoothstep(0.35, 0.85, risk);\n" +
 			"            float localDim = uDim + uDimRange * dimT;\n" +
 			"            float blurT = smoothstep(0.08, 0.58, risk);\n" +
 			"            float localBlur = clamp(uBlurMin + uBlurRange * blurT, 0.0, 1.0);\n" +
 			"            vec3 mildBlur = texture2D(uBlurMild, uv).rgb;\n" +
 			"            vec3 base = mix(mildBlur, blurred.rgb, localBlur);\n" +
-			"            // 亚克力贴膜：不直接对模糊背景做 RGB 乘暗；把一层半透明冷色亚克力膜叠在干净模糊层上，再回补被膜混淡的彩度。\n" +
+			"            // Acrylic film overlay: blend a translucent cool film over the clean blur, then restore chroma.\n" +
 			"            vec3 filmColor = vec3(0.10, 0.135, 0.19);\n" +
 			"            vec3 filmMixed = mix(base, filmColor, clamp(localDim, 0.0, 1.0));\n" +
 			"            float filmLum = dot(filmMixed, vec3(0.2126, 0.7152, 0.0722));\n" +
