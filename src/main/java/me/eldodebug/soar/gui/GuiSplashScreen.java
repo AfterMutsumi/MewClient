@@ -38,7 +38,6 @@ public class GuiSplashScreen {
 		mc.updateDisplay();
 		
 		while (!fadeAnimation.isDone(Direction.FORWARDS)) {
-			mc.updateDisplay();
 			// 启动画面期间放大/还原窗口：立刻同步 Minecraft 尺寸、ScaledResolution 和离屏 FBO。
 			try {
 				int displayW = org.lwjgl.opengl.Display.getWidth();
