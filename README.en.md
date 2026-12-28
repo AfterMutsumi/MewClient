@@ -31,6 +31,10 @@ Java 8 is required (PCL2 ships a suitable `jre-legacy`). The client jar and vani
 
 > `install.bat` is GBK (CP936); `install.ps1` and `ofadopt.ps1` are UTF-8 with BOM. Keep those encodings.
 
+## Performance optimizations
+
+The client batches HUD NanoVG drawing into a single frame, caches text measurements and Render2D listener order, and caches the vanilla-theme HUD frosted backdrop at about 30 Hz instead of recomputing the Kawase pipeline every frame. Nametags keep the existing 15-block limit (fade starts at 11 blocks).
+
 ## Cookie login
 
 The account screen in the main menu now includes built-in **Cookie login**, with no Forge mod required:

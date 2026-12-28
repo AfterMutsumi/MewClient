@@ -58,6 +58,9 @@ public class HUDMod extends Mod implements HudLayerProvider {
 	 */
 	private static final int ANCHOR_SNAP = 2;
 
+	private static final Color BG_DARK = new Color(0, 0, 0, 100);
+	private static final Color BG_LIGHT = new Color(240, 240, 240, 220);
+
 	private boolean anchorRight, anchorBottom;
 
 	/** 锚定时距离对应边的像素距离（右/下）。 */
@@ -81,6 +84,9 @@ public class HUDMod extends Mod implements HudLayerProvider {
 	@Override
 	public void setHudLayer(int layer) {
 		this.hudLayer = layer;
+		try {
+			Soar.getInstance().getEventManager().invalidateDispatchCache();
+		} catch(Throwable ignored) {}
 	}
 
 	public HUDMod(TranslateText nameTranslate, TranslateText descriptionText) {
@@ -263,11 +269,11 @@ public class HUDMod extends Mod implements HudLayerProvider {
 		}
 
 		if(isVanilla || isVanillaGlow || isOutline || isOutlineGlow) {
-			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, radius, new Color(0, 0, 0, 100));
+			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, radius, BG_DARK);
 		}else if(isNormal || isGlow) {
 			nvg.drawGradientRoundedRect(x, y, lastWidth, lastHeight, radius, ColorUtils.applyAlpha(currentColor.getColor1(), 220), ColorUtils.applyAlpha(currentColor.getColor2(), 220));
 		} else if(isLight) {
-			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, radius, new Color(240, 240, 240, 220));
+			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, radius, BG_LIGHT);
 		} else if(isDark) {
 			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, radius, new Color(20, 20, 20, 220));
 		}

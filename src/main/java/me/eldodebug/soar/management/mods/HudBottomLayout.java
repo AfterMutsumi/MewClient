@@ -20,6 +20,14 @@ public final class HudBottomLayout {
     private static final int HOTBAR_HALF = 91;
     private static final int BOTTOM_RESERVED_HEIGHT = 36;
     private static final int GAP = 5;
+    private static final List<HUDMod> LEFT = new ArrayList<HUDMod>();
+    private static final List<HUDMod> RIGHT = new ArrayList<HUDMod>();
+    private static final Comparator<HUDMod> BY_DESC_X = new Comparator<HUDMod>() {
+        public int compare(HUDMod a, HUDMod b) { return Integer.compare(b.getX(), a.getX()); }
+    };
+    private static final Comparator<HUDMod> BY_ASC_X = new Comparator<HUDMod>() {
+        public int compare(HUDMod a, HUDMod b) { return Integer.compare(a.getX(), b.getX()); }
+    };
 
     private HudBottomLayout() {}
 
@@ -32,8 +40,10 @@ public final class HudBottomLayout {
             int H = sr.getScaledHeight();
             int hotbarLeft = W / 2 - HOTBAR_HALF;
             int hotbarRight = W / 2 + HOTBAR_HALF;
-            List<HUDMod> left = new ArrayList<HUDMod>();
-            List<HUDMod> right = new ArrayList<HUDMod>();
+            LEFT.clear();
+            RIGHT.clear();
+            List<HUDMod> left = LEFT;
+            List<HUDMod> right = RIGHT;
 
             for (Mod m : Soar.getInstance().getModManager().getHudMods()) {
                 if (!(m instanceof HUDMod)) continue;
@@ -61,12 +71,8 @@ public final class HudBottomLayout {
             }
 
             // Closest to the hotbar first, pack outward from the hotbar edge.
-            Collections.sort(left, new Comparator<HUDMod>() {
-                public int compare(HUDMod a, HUDMod b) { return Integer.compare(b.getX(), a.getX()); }
-            });
-            Collections.sort(right, new Comparator<HUDMod>() {
-                public int compare(HUDMod a, HUDMod b) { return Integer.compare(a.getX(), b.getX()); }
-            });
+            Collections.sort(left, BY_DESC_X);
+            Collections.sort(right, BY_ASC_X);
 
             int cursor = hotbarLeft - GAP;
             for (HUDMod hm : left) {

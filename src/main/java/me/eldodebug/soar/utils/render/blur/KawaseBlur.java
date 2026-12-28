@@ -38,7 +38,9 @@ public final class KawaseBlur {
 	private static int progDown, progUp, progPass, progRisk;
 	private static int locDownTex, locDownHalf, locDownOff, locUpTex, locUpHalf, locUpOff;
 	private static int locPassBlur, locPassSharp, locPassSize, locPassMaskY, locPassMaskStr, locPassMaskInv;
-	private static int locPassRegion, locPassCorner, locPassFeather, locPassRegionMode, locPassDim;
+	private static int locPassRegion, locPassCorner, locPassFeather, locPassRegionMode, locPassDim, locPassStoreAlpha;
+	private static int hudCacheFbo, hudCacheTex, hudCacheW, hudCacheH;
+	private static boolean hudCacheValid;
 	private static int locPassLocalDimMode, locPassDimRange, locPassRowRect, locPassRowFade, locPassMaskAlpha, locPassRiskTex, locPassSmoothK, locPassBlurMin, locPassBlurRange, locPassBlurMild;
 	private static int locRiskBg, locRiskPrev, locRiskRegion, locRiskScreenSize, locRiskAlpha;
 	private static int riskFboA, riskFboB, riskTexA, riskTexB;
@@ -103,6 +105,7 @@ public final class KawaseBlur {
 			"uniform float uCorner;\n" +
 			"uniform float uFeather;\n" +
 			"uniform float uRegionMode;\n" +
+			"uniform float uRegionStoreAlpha;\n" +
 			"uniform float uDim;\n" +
 			"uniform float uDimRange;\n" +
 			"uniform float uBlurMin;\n" +
@@ -147,7 +150,8 @@ public final class KawaseBlur {
 			"    vec2 uv = gl_TexCoord[0].xy;\n" +
 			"    vec4 blurred = texture2D(uBlur, uv);\n" +
 			"    if (uRegionMode > 0.5) {\n" +
-			"        vec4 sharp = texture2D(uSharp, uv);\n" +
+			"        vec4 sharp = vec4(1.0);\n" +
+			"        if (uRegionStoreAlpha <= 0.5) sharp = texture2D(uSharp, uv);\n" +
 			"        vec2 p = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);\n" +
 			"        if (uLocalDimMode > 0.5) {\n" +
 			"            float sdf = 100000.0;\n" +
@@ -177,7 +181,7 @@ public final class KawaseBlur {
 			"            float filmLum = dot(filmMixed, vec3(0.2126, 0.7152, 0.0722));\n" +
 			"            float filmChroma = 1.0 + clamp(localDim, 0.0, 1.0) * 0.75;\n" +
 			"            vec3 frosted = clamp(mix(vec3(filmLum), filmMixed, filmChroma), 0.0, 1.0);\n" +
-			"            gl_FragColor = vec4(mix(sharp.rgb, frosted, cov), 1.0);\n" +
+			"            gl_FragColor = uRegionStoreAlpha > 0.5 ? vec4(frosted, cov) : vec4(mix(sharp.rgb, frosted, cov), 1.0);\n" +
 			"            return;\n" +
 			"        }\n" +
 			"        vec2 halfSize = uRegion.zw * 0.5;\n" +
@@ -186,7 +190,7 @@ public final class KawaseBlur {
 			"        float alpha = 1.0 - smoothstep(-uFeather, uFeather, dist);\n" +
 			"        if (alpha <= 0.001) discard;\n" +
 			"        vec3 frosted = mix(blurred.rgb, vec3(0.035, 0.04, 0.05), uDim);\n" +
-			"        gl_FragColor = vec4(mix(sharp.rgb, frosted, alpha), 1.0);\n" +
+			"        gl_FragColor = uRegionStoreAlpha > 0.5 ? vec4(frosted, alpha) : vec4(mix(sharp.rgb, frosted, alpha), 1.0);\n" +
 			"        return;\n" +
 			"    }\n" +
 			"    if (uMaskStrength <= 0.0001) { gl_FragColor = vec4(blurred.rgb, 1.0); return; }\n" +
@@ -284,6 +288,7 @@ public final class KawaseBlur {
 		locPassCorner = GL20.glGetUniformLocation(progPass, "uCorner");
 		locPassFeather = GL20.glGetUniformLocation(progPass, "uFeather");
 		locPassRegionMode = GL20.glGetUniformLocation(progPass, "uRegionMode");
+		locPassStoreAlpha = GL20.glGetUniformLocation(progPass, "uRegionStoreAlpha");
 		locPassDim = GL20.glGetUniformLocation(progPass, "uDim");
 		locPassLocalDimMode = GL20.glGetUniformLocation(progPass, "uLocalDimMode");
 		locPassDimRange = GL20.glGetUniformLocation(progPass, "uDimRange");
@@ -408,7 +413,7 @@ public final class KawaseBlur {
 		pendingAlpha = Math.max(0.0F, Math.min(1.0F, temporalAlpha));
 		renderInternal(radius, 0F, 1F, 1F, false, true, rx, ry, rw, rh, corner, feather, 0F, 0F, maskAlpha, false, null, null, null);
 	}
-	/** 批量区域遮罩：只跑一次全屏 Kawase 管线，再逐个区域写回。每个元素为 {x,y,w,h,corner,feather,dim}（物理像素、左上原点）。 */
+	/** 批量区域遮罩：把磨砂结果刷新到 HUD 缓存纹理（含透明遮罩），并立即合成到主帧缓冲。每个元素为 {x,y,w,h,corner,feather,dim}（物理像素、左上原点）。 */
 	public static void renderRegionsBatch(float radius, float[][] regions) {
 		if (failed || regions == null || regions.length == 0) return;
 		Minecraft mc = Minecraft.getMinecraft();
@@ -417,6 +422,7 @@ public final class KawaseBlur {
 			int dw = mc.displayWidth, dh = mc.displayHeight;
 			if (dw <= 0 || dh <= 0) return;
 			ensure(dw, dh);
+			ensureHudCache(dw, dh);
 			float pos = mapPos(radius);
 			int lo = (int) Math.floor(pos);
 			int hi = Math.min(19, lo + 1);
@@ -444,23 +450,17 @@ public final class KawaseBlur {
 				GL13.glActiveTexture(GL13.GL_TEXTURE0);
 				int mainTex = mc.getFramebuffer().framebufferTexture;
 
-				GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, sharpFbo);
-				GL11.glViewport(0, 0, dw, dh);
-				GL20.glUseProgram(progPass);
-				GL11.glBindTexture(GL11.GL_TEXTURE_2D, mainTex);
-				GL20.glUniform1i(locPassBlur, 0);
-				GL20.glUniform1i(locPassSharp, 0);
-				GL20.glUniform2f(locPassSize, (float) dw, (float) dh);
-				GL20.glUniform1f(locPassMaskStr, 0F);
-				GL20.glUniform1f(locPassRegionMode, 0F);
-				drawQuad();
-
+				// 缓存路径只需要模糊图本身，不再把清晰原图拷进 sharpFbo（少一次全屏拷贝）
 				renderToFbo(0, mainTex, false, offset);
 				for (int i = 0; i < iterations; i++) renderToFbo(i + 1, TEXS[i], false, offset);
 				for (int i = iterations; i >= 1; i--) renderToFbo(i - 1, TEXS[i], true, offset);
 
-				mc.getFramebuffer().bindFramebuffer(true);
+				// 把每个圆角区域的磨砂结果写进缓存纹理：颜色 = frosted，透明度 = 区域圆角/羽化覆盖率。
+				GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, hudCacheFbo);
 				GL11.glViewport(0, 0, dw, dh);
+				GL11.glDisable(GL11.GL_BLEND);
+				GL11.glClearColor(0F, 0F, 0F, 0F);
+				GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
 				GL20.glUseProgram(progPass);
 				GL20.glUniform1i(locPassBlur, 0);
 				GL20.glUniform1i(locPassSharp, 1);
@@ -469,6 +469,7 @@ public final class KawaseBlur {
 				GL20.glUniform1f(locPassMaskInv, 0F);
 				GL20.glUniform1f(locPassRegionMode, 1F);
 				GL20.glUniform1f(locPassLocalDimMode, 0F);
+				GL20.glUniform1f(locPassStoreAlpha, 1F);
 				GL13.glActiveTexture(GL13.GL_TEXTURE0);
 				GL11.glBindTexture(GL11.GL_TEXTURE_2D, TEXS[0]);
 				GL13.glActiveTexture(GL13.GL_TEXTURE1);
@@ -482,7 +483,9 @@ public final class KawaseBlur {
 					GL20.glUniform1f(locPassDim, r[6]);
 					drawQuad();
 				}
+				hudCacheValid = true;
 			} finally {
+				if (locPassStoreAlpha >= 0) GL20.glUniform1f(locPassStoreAlpha, 0F);
 				GL20.glUseProgram(0);
 				GL13.glActiveTexture(GL13.GL_TEXTURE3);
 				GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
@@ -496,11 +499,79 @@ public final class KawaseBlur {
 				GL11.glMatrixMode(GL11.GL_MODELVIEW); GL11.glPopMatrix();
 				GL11.glPopAttrib();
 			}
+			compositeHudRegions();
 		} catch (Throwable t) {
 			failed = true;
 			SoarLogger.error("handwritten kawase blur failed: " + t);
 			try { GL20.glUseProgram(0); } catch (Throwable ignored) {}
 		}
+	}
+
+	private static void ensureHudCache(int dw, int dh) {
+		if (hudCacheFbo != 0 && hudCacheW == dw && hudCacheH == dh) return;
+		if (hudCacheFbo != 0) { try { GL30.glDeleteFramebuffers(hudCacheFbo); } catch (Throwable ignored) {} hudCacheFbo = 0; }
+		if (hudCacheTex != 0) { try { GL11.glDeleteTextures(hudCacheTex); } catch (Throwable ignored) {} hudCacheTex = 0; }
+		hudCacheTex = GL11.glGenTextures();
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, hudCacheTex);
+		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, 33071);
+		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, 33071);
+		GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, dw, dh, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, (java.nio.ByteBuffer) null);
+		hudCacheFbo = GL30.glGenFramebuffers();
+		GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, hudCacheFbo);
+		GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, hudCacheTex, 0);
+		int status = GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER);
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+		GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
+		if (status != GL30.GL_FRAMEBUFFER_COMPLETE) throw new RuntimeException("hud blur cache FBO incomplete: " + status);
+		hudCacheW = dw;
+		hudCacheH = dh;
+		hudCacheValid = false;
+	}
+
+	/** 用缓存纹理把磨砂 HUD 背景贴回当前主帧缓冲（不重跑 Kawase）。 */
+	public static void compositeHudRegions() {
+		if (!hudCacheValid || hudCacheFbo == 0 || hudCacheTex == 0) return;
+		Minecraft mc = Minecraft.getMinecraft();
+		if (mc == null || mc.getFramebuffer() == null) return;
+		int dw = mc.displayWidth, dh = mc.displayHeight;
+		if (dw <= 0 || dh <= 0 || hudCacheW != dw || hudCacheH != dh) return;
+		try {
+			GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
+			GL11.glMatrixMode(GL11.GL_PROJECTION); GL11.glPushMatrix(); GL11.glLoadIdentity();
+			GL11.glMatrixMode(GL11.GL_MODELVIEW); GL11.glPushMatrix(); GL11.glLoadIdentity();
+			try {
+				mc.getFramebuffer().bindFramebuffer(true);
+				GL11.glViewport(0, 0, dw, dh);
+				GL11.glDisable(GL11.GL_DEPTH_TEST);
+				GL11.glDisable(GL11.GL_CULL_FACE);
+				GL11.glDisable(GL11.GL_ALPHA_TEST);
+				GL11.glDisable(GL11.GL_LIGHTING);
+				GL11.glDisable(GL11.GL_SCISSOR_TEST);
+				GL11.glEnable(GL11.GL_TEXTURE_2D);
+				GL11.glEnable(GL11.GL_BLEND);
+				GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+				GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL11.GL_TEXTURE_ENV_MODE, GL11.GL_MODULATE);
+				GL11.glColor4f(1F, 1F, 1F, 1F);
+				GL20.glUseProgram(0);
+				GL13.glActiveTexture(GL13.GL_TEXTURE0);
+				GL11.glBindTexture(GL11.GL_TEXTURE_2D, hudCacheTex);
+				drawQuad();
+				GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+			} finally {
+				GL11.glMatrixMode(GL11.GL_PROJECTION); GL11.glPopMatrix();
+				GL11.glMatrixMode(GL11.GL_MODELVIEW); GL11.glPopMatrix();
+				GL11.glPopAttrib();
+			}
+		} catch (Throwable t) {
+			SoarLogger.error("hud blur composite failed: " + t);
+		}
+	}
+
+	/** 没有 HUD 面板请求磨砂时调用，避免把上一帧的缓存图继续贴出来。 */
+	public static void invalidateHudRegions() {
+		hudCacheValid = false;
 	}
 
 	private static void renderInternal(float radius, float maskStart, float maskEnd, float maskStrength, boolean maskInvert, boolean regionMode, float rx, float ry, float rw, float rh, float corner, float feather, float dim, float dimRange, float maskAlpha, boolean alignRight, float[] rowWidths, float[] rowCenters, float[] riskGrid) {
@@ -574,6 +645,7 @@ public final class KawaseBlur {
 				GL20.glUniform1f(locPassMaskStr, useMask ? maskStrength : 0F);
 				GL20.glUniform1f(locPassMaskInv, maskInvert ? 1F : 0F);
 				GL20.glUniform1f(locPassRegionMode, regionMode ? 1F : 0F);
+				GL20.glUniform1f(locPassStoreAlpha, 0F);
 				GL20.glUniform4f(locPassRegion, rx, ry, rw, rh);
 				GL20.glUniform1f(locPassCorner, corner);
 				GL20.glUniform1f(locPassFeather, Math.max(0.01F, feather));
@@ -692,8 +764,13 @@ public final class KawaseBlur {
 			if (riskTexB != 0) GL11.glDeleteTextures(riskTexB);
 			if (riskFboA != 0) GL30.glDeleteFramebuffers(riskFboA);
 			if (riskFboB != 0) GL30.glDeleteFramebuffers(riskFboB);
+			if (hudCacheTex != 0) GL11.glDeleteTextures(hudCacheTex);
+			if (hudCacheFbo != 0) GL30.glDeleteFramebuffers(hudCacheFbo);
 		} catch (Throwable ignored) {}
 		riskTexA = riskTexB = riskFboA = riskFboB = 0;
+		hudCacheTex = hudCacheFbo = 0;
+		hudCacheW = hudCacheH = -1;
+		hudCacheValid = false;
 		progDown = progUp = progPass = progRisk = 0;
 		builtW = builtH = -1;
 		logged = false;

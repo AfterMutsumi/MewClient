@@ -52,6 +52,7 @@ public class ModernHotbarMod extends HUDMod {
 		Option option = designSetting.getOption();
 		
 		nvg.setupAndDraw(() -> drawNanoVG(nvg));
+		nvg.flushBatch(); // 后面的热键栏物品用直接 GL 绘制，必须先提交 NanoVG 底/经验栏
 		
         if (mc.getRenderViewEntity() instanceof EntityPlayer) {
         	

@@ -12,6 +12,16 @@
 
 ## 2026-12-28
 
+### 帧率 / 画面流畅度优化
+
+- **HUD 的 NanoVG 合批**：同一帧内所有 HUD 的 `setupAndDraw` 合并成一次 `nvgBeginFrame/nvgEndFrame`，每个任务用 `nvgSave/nvgRestore` 隔离状态；现代热键栏物品、小地图、速度图和 Dango 歌词等直接 GL 绘制前显式刷新批次，保持原有层级顺序。
+- **文字测量缓存**：`getTextWidth/getTextHeight` 与居中文字墨迹包围盒按文本/字号/字体缓存，避免 HUD 每帧重复走 NanoVG 字形测量；缓存 `ScaledResolution`。
+- **事件分发缓存**：监听器注册表不变时复用 Render2D 排序后的监听器列表，去掉每帧复制 ArrayList 和重新排序；HUD 层级变化时主动失效缓存。
+- **HUD 磨砂缓存**：默认「原版」HUD 主题的整屏 Kawase 磨砂不再每帧重算，磨砂区域写入缓存纹理并约 30 Hz 刷新，其余帧只做一次带透明遮罩的贴图合成；区域布局大幅变化（切换/拖动 HUD）立即刷新，无 HUD 面板时隐藏缓存。
+- 清理底部 HUD 布局的每帧集合/比较器分配，以及 HUD 背景色常量和磨砂缩放因子缓存。
+- 名字标签保持原有 15 格上限（11 格开始渐隐，15 格目标透明度为 0，淡出后不画并释放纹理），未改动。
+- 已编译并实机启动进入单人世界验证：磨砂着色器编译成功，HUD 显示正常，日志无相关报错；未做修改前后 FPS 基准对比。
+
 ### Cookie 登录移植
 
 - 从 `naczo5/Account-Switcher-with-Cookies`（LGPL-3.0）移植 Cookie 认证到客户端自身账号系统，不依赖 Forge。

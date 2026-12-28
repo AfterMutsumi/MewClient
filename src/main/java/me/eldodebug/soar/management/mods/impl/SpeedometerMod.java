@@ -39,6 +39,7 @@ public class SpeedometerMod extends SimpleHUDMod {
 		
 		if(graphSetting.isToggled()) {
 			nvg.setupAndDraw(() -> drawNanoVG());
+			nvg.flushBatch(); // 下面的速度曲线用直接 GL 绘制，先提交 NanoVG 批次
 			
 			GlUtils.startTranslate(this.getX() - 3, this.getY());
 			

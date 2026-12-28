@@ -51,6 +51,9 @@ public class DangoBridge implements me.eldodebug.soar.management.mods.HudLayerPr
 
 	public static void setCockpitLyricsLayer(int layer) {
 		cockpitLyricsLayer = layer;
+		try {
+			Soar.getInstance().getEventManager().invalidateDispatchCache();
+		} catch (Throwable ignored) {}
 	}
 
 	@Override
@@ -282,6 +285,8 @@ public class DangoBridge implements me.eldodebug.soar.management.mods.HudLayerPr
             return;
         }
         try {
+            // Dango 用 raw GL 直接画歌词，先提交前面排队的 Soar NanoVG HUD，避免层级颠倒
+            Soar.getInstance().getNanoVGManager().flushBatch();
             legacyGlInit.invoke(legacyGlInstance);
             // 驾驶舱遮罩改为由侧栏 Dango SideLyrics.draw() 在算出最终 LayoutBounds 后回调触发，保证每一帧与歌词同一套惯性坐标。
             dangoCallEvent.invoke(null, hudRenderEventInstance);

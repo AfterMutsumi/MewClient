@@ -10,11 +10,13 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.lwjgl.opengl.GL11;
 
+import me.eldodebug.soar.Soar;
 import me.eldodebug.soar.management.mods.HudBottomLayout;
 import me.eldodebug.soar.gui.GuiEditHUD;
 import me.eldodebug.soar.gui.modmenu.GuiModMenu;
 import me.eldodebug.soar.injection.interfaces.IMixinGuiIngame;
 import me.eldodebug.soar.management.event.impl.EventRender2D;
+import me.eldodebug.soar.management.nanovg.NanoVGManager;
 import me.eldodebug.soar.utils.render.blur.HudBackdropBlur;
 import me.eldodebug.soar.management.event.impl.EventRenderCrosshair;
 import me.eldodebug.soar.management.event.impl.EventRenderDamageTint;
@@ -104,7 +106,13 @@ public abstract class MixinGuiIngame implements IMixinGuiIngame {
 		if(!(mc.currentScreen instanceof GuiEditHUD) && !mc.gameSettings.showDebugInfo) {
 			HudBottomLayout.resolve();
 			HudBackdropBlur.prepare();
-			new EventRender2D(partialTicks).call();
+			NanoVGManager hudNvg = Soar.getInstance().getNanoVGManager();
+			hudNvg.beginBatch();
+			try {
+				new EventRender2D(partialTicks).call();
+			} finally {
+				hudNvg.endBatch();
+			}
 			if(!(mc.currentScreen instanceof GuiModMenu)) {
 				new EventRenderNotification().call();
 			}

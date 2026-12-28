@@ -10,6 +10,9 @@ public class EventManager {
 
 	private Map<Class<?>, ArrayHelper<Data>> REGISTRY_MAP = new HashMap<Class<?>, ArrayHelper<Data>>();
 
+	// 监听器表每次变化递增，供 Event 缓存排序后的分发列表
+	private int version;
+
 	public void register(Object o) {
 
 		for (Method method : o.getClass().getDeclaredMethods()) {
@@ -48,6 +51,8 @@ public class EventManager {
 				}
 			});
 		}
+
+		version++;
 	}
 
 	public void unregister(final Object o) {
@@ -61,6 +66,7 @@ public class EventManager {
 		}
 
 		cleanMap(true);
+		version++;
 	}
 
 	public void unregister(final Object o, final Class<? extends Event> clazz) {
@@ -72,6 +78,7 @@ public class EventManager {
 			}
 
 			cleanMap(true);
+			version++;
 		}
 	}
 
@@ -79,10 +86,17 @@ public class EventManager {
 
 		Iterator<Entry<Class<?>, ArrayHelper<Data>>> iterator = REGISTRY_MAP.entrySet().iterator();
 
+		boolean changed = false;
+
 		while (iterator.hasNext()) {
 			if (!b || iterator.next().getValue().isEmpty()) {
 				iterator.remove();
+				changed = true;
 			}
+		}
+
+		if (changed) {
+			version++;
 		}
 	}
 
@@ -93,6 +107,7 @@ public class EventManager {
 		while (iterator.hasNext()) {
 			if (iterator.next().getKey().equals(clazz)) {
 				iterator.remove();
+				version++;
 				break;
 			}
 		}
@@ -125,8 +140,18 @@ public class EventManager {
 		return REGISTRY_MAP.get(clazz);
 	}
 
+	public int getVersion() {
+		return version;
+	}
+
+	/** HUD 层级等排序字段变化时调用，使缓存的分发顺序失效。 */
+	public void invalidateDispatchCache() {
+		version++;
+	}
+
 	public void shutdown() {
 		REGISTRY_MAP.clear();
+		version++;
 	}
 
 }

@@ -2,7 +2,9 @@ package me.eldodebug.soar.management.nanovg;
 
 import java.awt.Color;
 import java.io.File;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 
 import org.lwjgl.nanovg.NVGColor;
 import org.lwjgl.nanovg.NVGPaint;
@@ -26,7 +28,25 @@ public class NanoVGManager {
 	private Minecraft mc = Minecraft.getMinecraft();
 	
 	private HashMap<Integer, NVGColor> colorCache = new HashMap<Integer, NVGColor>();
-	
+
+	// 文本测量缓存：HUD 每帧大量重复测量相同标签/数字/图标，避免反复走进 NanoVG 字形测量。
+	private static final int TEXT_CACHE_SIZE = 2048;
+	private static final int TEXT_CACHE_MASK = TEXT_CACHE_SIZE - 1;
+	private final String[] textCacheText = new String[TEXT_CACHE_SIZE];
+	private final String[] textCacheFont = new String[TEXT_CACHE_SIZE];
+	private final int[] textCacheKey = new int[TEXT_CACHE_SIZE];
+	private final float[][] textCacheBounds = new float[TEXT_CACHE_SIZE][];
+
+	// 同一帧内所有 HUD 绘制任务合并进一次 nvgBeginFrame / nvgEndFrame。
+	private boolean batchActive;
+	private final List<Runnable> batchTasks = new ArrayList<Runnable>();
+	private final List<Boolean> batchScales = new ArrayList<Boolean>();
+
+	private ScaledResolution cachedScaledResolution;
+	private int cachedDisplayWidth = -1;
+	private int cachedDisplayHeight = -1;
+	private int cachedGuiScale = -1;
+
 	private long nvg;
 	
 	private FontManager fontManager;
@@ -53,15 +73,27 @@ public class NanoVGManager {
 	
     public void setupAndDraw(Runnable task, boolean scale) {
 
-    	ScaledResolution sr = new ScaledResolution(mc);
-    	
+    	if(batchActive) {
+    		batchTasks.add(task);
+    		batchScales.add(Boolean.valueOf(scale));
+    		return;
+    	}
+
+    	drawTasksSingle(task, scale);
+    }
+
+    // 合并一批 HUD 绘制任务：一次 glPushAttrib + 一次 NanoVG 帧，任务间用 nvgSave/nvgRestore 隔离。
+    private void drawTasksSingle(Runnable task, boolean scale) {
+
+    	ScaledResolution sr = getScaledResolution();
+
         GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
         NanoVG.nvgBeginFrame(nvg, mc.displayWidth, mc.displayHeight, 1);
-        
+
         if(scale) {
         	NanoVG.nvgScale(nvg, sr.getScaleFactor(), sr.getScaleFactor());
         }
-        
+
         // 任何绘制任务抛异常都不能让 nvgEndFrame / glPopAttrib 被跳过，
         // 否则 NanoVG 帧状态和 GL 属性栈会永久错乱，之后整片 UI 都会画歪或直接崩。
         try {
@@ -73,6 +105,98 @@ public class NanoVGManager {
         	NanoVG.nvgEndFrame(nvg);
         	GL11.glPopAttrib();
         }
+    }
+
+    private ScaledResolution getScaledResolution() {
+
+    	int dw = mc.displayWidth;
+    	int dh = mc.displayHeight;
+    	int guiScale = mc.gameSettings.guiScale;
+
+    	if(cachedScaledResolution == null || cachedDisplayWidth != dw || cachedDisplayHeight != dh || cachedGuiScale != guiScale) {
+    		cachedScaledResolution = new ScaledResolution(mc);
+    		cachedDisplayWidth = dw;
+    		cachedDisplayHeight = dh;
+    		cachedGuiScale = guiScale;
+    	}
+
+    	return cachedScaledResolution;
+    }
+
+    /** 开始收集本帧 HUD 的 NanoVG 绘制任务，直到 flushBatch/endBatch 才真正提交 GPU。 */
+    public void beginBatch() {
+
+    	if(batchActive) {
+    		return;
+    	}
+
+    	batchActive = true;
+    	batchTasks.clear();
+    	batchScales.clear();
+    }
+
+    /** 立即提交目前排队的所有 HUD 任务；批处理仍保持开启，供后续 NanoVG 任务继续收集。
+     * 模组在 NanoVG 回调之后还要混用直接 GL 绘制时（热键栏物品、小地图、速度曲线、Dango），必须先调用它。 */
+    public void flushBatch() {
+
+    	if(!batchActive || batchTasks.isEmpty()) {
+    		return;
+    	}
+
+    	int count = batchTasks.size();
+    	Runnable[] tasks = batchTasks.toArray(new Runnable[count]);
+    	Boolean[] scales = batchScales.toArray(new Boolean[count]);
+    	batchTasks.clear();
+    	batchScales.clear();
+
+    	ScaledResolution sr = getScaledResolution();
+
+    	GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
+    	NanoVG.nvgBeginFrame(nvg, mc.displayWidth, mc.displayHeight, 1);
+
+    	try {
+    		for(int i = 0; i < count; i++) {
+    			Runnable task = tasks[i];
+    			if(task == null) {
+    				continue;
+    			}
+
+    			boolean scaled = scales[i] != null && scales[i].booleanValue();
+
+    			// 每个任务独立 save/restore：相当于原来的独立帧，避免某个模组留下 scissor/globalAlpha/变换影响后面的 HUD。
+    			NanoVG.nvgSave(nvg);
+    			try {
+    				if(scaled) {
+    					NanoVG.nvgScale(nvg, sr.getScaleFactor(), sr.getScaleFactor());
+    				}
+    				task.run();
+    			} catch(Throwable t) {
+    				reportDrawError(t);
+    			} finally {
+    				NanoVG.nvgRestore(nvg);
+    			}
+    		}
+    	} finally {
+    		GL11.glDisable(GL11.GL_ALPHA_TEST);
+    		NanoVG.nvgEndFrame(nvg);
+    		GL11.glPopAttrib();
+    	}
+    }
+
+    /** 结束 HUD 批处理：提交剩余任务并恢复逐次 setupAndDraw 行为。 */
+    public void endBatch() {
+
+    	if(!batchActive) {
+    		return;
+    	}
+
+    	try {
+    		flushBatch();
+    	} finally {
+    		batchActive = false;
+    		batchTasks.clear();
+    		batchScales.clear();
+    	}
     }
     
     // 同一个异常只打印一次，避免每帧刷屏把日志撑爆
@@ -480,17 +604,35 @@ public class NanoVGManager {
 				centerY - ((bounds[1] + bounds[3]) / 2F), color, size, font);
 	}
 
+	/** 按文本/字号/字体缓存字形包围盒；返回值只读，调用方不得修改。 */
+	private float[] textBounds(String text, float size, Font font) {
+
+		String value = text == null ? "" : text;
+		String fontName = font.getName();
+		int key = (fontName.hashCode() * 31) ^ Float.floatToIntBits(size);
+		int slot = (value.hashCode() * 31 + key) & TEXT_CACHE_MASK;
+		float[] bounds = textCacheBounds[slot];
+
+		if(bounds != null && textCacheKey[slot] == key && fontName.equals(textCacheFont[slot]) && value.equals(textCacheText[slot])) {
+			return bounds;
+		}
+
+		bounds = new float[4];
+		NanoVG.nvgFontSize(nvg, size);
+		NanoVG.nvgFontFace(nvg, fontName);
+		NanoVG.nvgTextAlign(nvg, NanoVG.NVG_ALIGN_LEFT);
+		NanoVG.nvgTextBounds(nvg, 0, 0, value, bounds);
+
+		textCacheText[slot] = value;
+		textCacheFont[slot] = fontName;
+		textCacheKey[slot] = key;
+		textCacheBounds[slot] = bounds;
+		return bounds;
+	}
+
 	/** 量出字形墨迹包围盒（[minX, minY, maxX, maxY]，相对基线 pen 原点），单位与 size 一致。 */
 	private float[] measureInk(String text, float size, Font font) {
-
-		float[] bounds = new float[4];
-
-		NanoVG.nvgFontSize(nvg, size);
-		NanoVG.nvgFontFace(nvg, font.getName());
-		NanoVG.nvgTextAlign(nvg, NanoVG.NVG_ALIGN_LEFT);
-		NanoVG.nvgTextBounds(nvg, 0, 0, text, bounds);
-
-		return bounds;
+		return textBounds(text, size, font);
 	}
 
 	/** 以裸 pen 坐标画字：penX/penY 就是 ALIGN_LEFT 下的起点（penY 是基线）。 */
@@ -513,28 +655,19 @@ public class NanoVGManager {
 	}
 	
 	public float getTextWidth(String text, float size, Font font) {
-		
-	    float[] bounds = new float[4];
-	    
-	    NanoVG.nvgFontSize(nvg, size);
-	    NanoVG.nvgFontFace(nvg, font.getName());
-	    NanoVG.nvgTextBounds(nvg, 0, 0, text, bounds);
-	    NanoVG.nvgTextAlign(nvg, NanoVG.NVG_ALIGN_LEFT | NanoVG.NVG_ALIGN_MIDDLE);
-	    
+
+	    float[] bounds = textBounds(text, size, font);
+
 	    return bounds[2] - bounds[0];
 	}
-	
+
 	public float getTextHeight(String text, float size, Font font) {
-		
-	    float[] bounds = new float[4];
-	    
-	    NanoVG.nvgFontSize(nvg, size);
-	    NanoVG.nvgFontFace(nvg, font.getName());
-	    NanoVG.nvgTextBounds(nvg, 0, 0, text, bounds);
+
+	    float[] bounds = textBounds(text, size, font);
 
 	    return bounds[3] - bounds[1];
 	}
-	
+
 	public void scale(float x, float y, float scale) {
 		NanoVG.nvgTranslate(nvg, x, y);
 		NanoVG.nvgScale(nvg, scale, scale);

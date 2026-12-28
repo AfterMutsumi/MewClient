@@ -51,6 +51,7 @@ public class MinimapMod extends HUDMod {
 		nvg.setupAndDraw(() -> {
 			nvg.drawShadow(this.getX(), this.getY(), width * this.getScale(), height * this.getScale(), 6 * this.getScale());
 		});
+		nvg.flushBatch(); // 地图用模板/直接 GL 绘制，先提交阴影批次
 		
         GlStateManager.enableTexture2D();
         GlStateManager.disableBlend();

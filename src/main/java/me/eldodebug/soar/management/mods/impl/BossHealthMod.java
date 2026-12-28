@@ -1,5 +1,6 @@
 package me.eldodebug.soar.management.mods.impl;
 
+import me.eldodebug.soar.Soar;
 import me.eldodebug.soar.management.event.EventTarget;
 import me.eldodebug.soar.management.event.impl.EventRender2D;
 import me.eldodebug.soar.management.language.TranslateText;
@@ -19,6 +20,9 @@ public class BossHealthMod extends HUDMod {
 
 	@EventTarget
 	public void onRender2D(EventRender2D event) {
+		
+		// 本模组直接用原版 GL 绘制，先把前面排队的 NanoVG HUD 刷出来，保证层级顺序
+		Soar.getInstance().getNanoVGManager().flushBatch();
 		
 		int bossHealthWidth = 182;
 		int scale = (int) (BossStatus.healthScale * (float) (bossHealthWidth + 1));

@@ -1,5 +1,6 @@
 package me.eldodebug.soar.management.mods.impl;
 
+import me.eldodebug.soar.Soar;
 import me.eldodebug.soar.management.event.EventTarget;
 import me.eldodebug.soar.management.event.impl.EventRender2D;
 import me.eldodebug.soar.management.language.TranslateText;
@@ -21,6 +22,9 @@ public class PlayerDisplayMod extends HUDMod {
 
 	@EventTarget
 	public void onRender2D(EventRender2D event) {
+		
+		// 本模组直接渲染玩家模型，先把前面排队的 NanoVG HUD 刷出来，保证层级顺序
+		Soar.getInstance().getNanoVGManager().flushBatch();
 		
         GlStateManager.enableColorMaterial();
         GlStateManager.enableDepth();
