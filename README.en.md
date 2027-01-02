@@ -1,4 +1,4 @@
-# Mew Client (1.8.9)
+# Mew Client B1.0 (Minecraft 1.8.9)
 
 A Minecraft 1.8.9 client — a personally maintained fork of
 [Soar-Client/Legacy-SoarClient](https://github.com/Soar-Client/Legacy-SoarClient), formerly named SoarClient-Custom.
@@ -11,9 +11,21 @@ Upstream copyright belongs to EldoDebug and all Soar Client contributors.
 - 中文说明: [README.md](README.md)
 - Please open issues in this repository, not upstream
 
+## What's new in B1.0
+
+**B1.0** (2027-01-02) is the first release with a formal client version number. Changes since the previous build (2026-12-28):
+
+- **Main menu and accounts**: the account chip expands into a Dynamic-Island style card (avatar and name only translate during the open/close animation); saved accounts collapse into a single rounded container; account removal plays an exit animation; accounts never logged in still show their own avatar resolved by UUID; token login now works (exchanges the token for a real name and UUID before writing the session; the input limit was raised from 256 to 8192 because the token used to be silently truncated) with its own status feedback.
+- **HUD and in-game visuals**: the vanilla chat is now a layer in the HUD stack and can be reordered; the Dynamic Island FPS slot keeps a fixed width per digit count; the world-panel blur now draws on the panel own 3D quad with depth testing, removing bleed outside the panel, ghosting through entities and white flashes on enter/exit; nametag scale 0.5-1.5 with far-to-near draw order; all nine HUD themes request background blur; keystroke labels are centred by glyph ink box; wallpapers can be deleted; the book screen white background is fixed.
+- **Startup and stability**: the splash icon no longer flickers out; injected clients are supported (screen opening animations are field-initialised so the first draw no longer hits a null pointer); pasting an image or video into a text box no longer crashes; the intermittent crash when creating a world is fixed; the HUD layer sidebar no longer overflows.
+- **Performance**: FPSBoost runs concurrently; ReachCircles uses a distance pre-filter plus a 250 ms visibility cache.
+- **Version**: the client version is B1.0 everywhere (main-menu footer, mod-menu badge and sidebar, Discord presence). Minecraft stays 1.8.9.
+
+Full per-item history: [CHANGELOG.md](CHANGELOG.md).
+
 ## Install
 
-Download the latest `MewClient-1.8.9-Lite.zip` from [Releases](https://github.com/AfterMutsumi/MewClient/releases/latest), extract it completely, then choose one:
+Download the latest `MewClient-B1.0-Lite.zip` from [Releases](https://github.com/AfterMutsumi/MewClient/releases/latest), extract it completely, then choose one:
 
 ### Option 1 — drag in manually
 Drag the `.minecraft` folder you want onto `install.bat`. The installer uses exactly that folder; it will no longer silently redirect to the C: drive.

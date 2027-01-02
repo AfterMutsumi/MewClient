@@ -1,4 +1,4 @@
-# Mew Client（1.8.9）
+# Mew Client B1.0（Minecraft 1.8.9）
 
 面向 Minecraft 1.8.9 的客户端（原名 SoarClient-Custom），[Soar-Client/Legacy-SoarClient](https://github.com/Soar-Client/Legacy-SoarClient) 的个人维护衍生版。
 非官方发布，与上游团队无关；上游版权归 EldoDebug 与 Soar Client 全体贡献者。
@@ -9,9 +9,21 @@
 - English: [README.en.md](README.en.md)
 - 问题反馈请在本仓库 Issue 提出，不要打扰上游项目
 
+## B1.0 更新
+
+2027-01-02 发布的 **B1.0** 是本项目第一个带正式版本号的版本。相对上一版（2026-12-28）新增：
+
+- **主菜单与账号**：账号卡改为灵动岛形态，开合全程头像与名字只做位移；旧账号收进单只圆角容器；删除账号有退场动画；未登录账号也按 UUID 显示自己的头像；Token 登录真正可用（先换取真实用户名与 UUID 再写 session，输入框上限 256 → 8192，此前令牌被静默截断），并有独立状态反馈。
+- **HUD 与游戏内视觉**：聊天栏纳入 HUD 层级、可上下调整；灵动岛帧率区按位数固定槽宽；世界面板模糊改贴面板自身 3D 四边形并走深度测试，消除糊出面板、穿透实体重影与带入带出闪白；名牌缩放 0.5–1.5 并按距离排序；九种 HUD 主题全部请求背景模糊；键位显示按字形墨迹居中；壁纸可删除；书籍界面白底修复。
+- **启动与稳定性**：启动 S 图标不再闪灭；兼容注入型客户端（四个 GuiScreen 的开场动画改字段就地初始化，不再首次绘制空指针）；文本框粘贴图片/视频不再崩端；新建世界概率性崩端修复；HUD 层级侧栏越界修复。
+- **性能**：FPSBoost 改并发执行；ReachCircles 距离预筛加 250ms 可见性缓存。
+- **版本**：客户端版本号统一为 B1.0（主菜单页脚、模组菜单徽章与侧栏、Discord 状态一致显示），Minecraft 版本仍是 1.8.9。
+
+逐条明细与历史记录见 [CHANGELOG.md](CHANGELOG.md)。
+
 ## 安装
 
-从 [Releases](https://github.com/AfterMutsumi/MewClient/releases/latest) 下载最新的 `MewClient-1.8.9-Lite.zip`，完整解压到任意目录，然后二选一：
+从 [Releases](https://github.com/AfterMutsumi/MewClient/releases/latest) 下载最新的 `MewClient-B1.0-Lite.zip`，完整解压到任意目录，然后二选一：
 
 ### 方式一：手动拖入（最直接）
 把要安装的 `.minecraft` 文件夹拖到 `install.bat` 图标上，安装器会直接安装到拖入的目录，不再自动改投 C 盘。
@@ -50,7 +62,7 @@
 OptiFine 在 1.8.9 上不是把安装器原文件放进目录就能生效，必须先运行它的安装器完成打补丁。安装器的真实流程是：
 
 1. 先双击下载的 OptiFine jar，点 **Install**，目标目录选同一个 `.minecraft`，等它完成打补丁；
-2. 再运行一次 `MewClient-1.8.9` 的 `install.bat`。
+2. 再运行一次 `MewClient-B1.0` 的 `install.bat`。
 
 `install.bat` 会自动在本机的 `libraries\optifine`、`versions`、`libraries\soar\optifine` 里寻找**已经打补丁**的 OptiFine jar：
 
