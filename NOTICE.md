@@ -143,4 +143,16 @@ DangoMusic（`me/sorihiko/**` + `assets/dangomusic/**` + `firebase.properties`�
   上游使用 `database.rules.json` 限制房间写入需鉴权并校验 host。
   本项目删掉了上游的 `relayUrl`（未使用的转发服务地址）。
 
+## 8. 构建期内嵌的 Mixin
+
+`org.spongepowered:mixin:0.7.11-SNAPSHOT` 不随 `libs/` 提交，而是由 `build.gradle` 的 `embed`
+配置在打包时展开进客户端 jar 的根目录（`org/spongepowered/**`），运行期由 `SoarTweaker` 加载。
+许可为 **MIT**，上游为 SpongePowered Mixin。
+
+上游 jar 的根目录 `LICENSE.txt` 在打包时被主动排除（否则会盖住本项目自己的许可声明），
+因此许可全文单独保存为 [licenses/MIT-mixin.txt](licenses/MIT-mixin.txt)，随包打进
+`META-INF/licenses/MIT-mixin.txt`。
+
+同一次构建还带入了 `mixingradle`（Gradle 插件，仅构建期使用，不进产物）。
+
 第三方许可文本已随 `licenses/` 入库并打进包内 `META-INF/licenses/`。
