@@ -171,8 +171,8 @@ public class GuiSoarMainMenu extends GuiScreen {
 		if(removingAccount != null) {
 			removingSpring.update(1F, 190F, 24F, frameDt);
 			if(removingSpring.value >= 0.995F) {
-				instance.getAccountManager().getAccounts().remove(removingAccount);
-				instance.getAccountManager().save();
+				// 交给 AccountManager：删当前账号时它会顺手切到下一个，不会留下悬空指针
+				instance.getAccountManager().removeAccount(removingAccount);
 				removingAccount = null;
 				removingSpring.snapTo(0F);
 			}

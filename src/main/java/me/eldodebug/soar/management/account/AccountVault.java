@@ -3,8 +3,10 @@ package me.eldodebug.soar.management.account;
 import java.io.File;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.AclEntry;
 import java.nio.file.attribute.AclEntryPermission;
 import java.nio.file.attribute.AclEntryType;
@@ -31,7 +33,10 @@ import me.eldodebug.soar.logger.SoarLogger;
  * 换用户或换机器都解不开。DPAPI 不可用（非 Windows / 缺 jna-platform）时退回 AES-GCM，
  * 密钥单独存 Account.key 并收紧到只有属主可读写。
  *
- * 旧版明文 Account.json 首次读取后迁移成 Account.dat，明文立刻删除。
+ * 三条失败路径的保护：
+ * 1. 密文解不开但旧明文还在 -> 回退读明文，并立刻重新加密；
+ * 2. 密文解不开又要写入   -> 先把旧密文改名成 Account.dat.unreadable-* 留底，再写新的；
+ * 3. 写入过程本身出错     -> 先写临时文件、解密校验通过后才原子替换正本，正本不会被写坏。
  */
 public final class AccountVault {
 
@@ -46,15 +51,19 @@ public final class AccountVault {
 	private static Method dpapiUnprotect;
 	private static boolean dpapiChecked;
 
+	private final File soarDir;
 	private final File keyFile;
 	private final File secureFile;
+	private final File tempFile;
 	private final File legacyFile;
 
 	private boolean migratedFromLegacy;
 
 	public AccountVault(File soarDir) {
+		this.soarDir = soarDir;
 		this.keyFile = new File(soarDir, "Account.key");
 		this.secureFile = new File(soarDir, "Account.dat");
+		this.tempFile = new File(soarDir, "Account.dat.tmp");
 		this.legacyFile = new File(soarDir, "Account.json");
 	}
 
@@ -73,11 +82,19 @@ public final class AccountVault {
 				byte[] raw = Files.readAllBytes(secureFile.toPath());
 				String json = decrypt(raw);
 
-				if(json == null) {
-					SoarLogger.error("Account.dat could not be decrypted. Log in again if accounts are missing.");
+				if(json != null) {
+					return json;
 				}
 
-				return json;
+				SoarLogger.error("Account.dat could not be decrypted. Log in again if accounts are missing.");
+
+				// 密文写坏或迁移中断时明文可能还留着：能读就先读出来，别让账号凭空消失
+				if(legacyFile.isFile() && legacyFile.length() > 0) {
+					migratedFromLegacy = true;
+					return new String(Files.readAllBytes(legacyFile.toPath()), StandardCharsets.UTF_8);
+				}
+
+				return null;
 			}
 
 			if(legacyFile.isFile() && legacyFile.length() > 0) {
@@ -97,26 +114,47 @@ public final class AccountVault {
 
 		try {
 
+			// 旧密文当前解不开（换机、换用户、文件损坏）时先留底：
+			// 直接覆盖等于把原账号永久抹掉，用户连手工恢复的机会都没有
+			if(secureFile.isFile() && secureFile.length() > 0 && decrypt(Files.readAllBytes(secureFile.toPath())) == null) {
+				File backup = new File(soarDir, secureFile.getName() + ".unreadable-" + System.currentTimeMillis());
+				if(secureFile.renameTo(backup)) {
+					SoarLogger.warn("Old account vault was unreadable; kept a copy at " + backup.getName());
+				} else {
+					SoarLogger.error("Old account vault was unreadable and could not be backed up; aborting write to avoid data loss.");
+					return;
+				}
+			}
+
 			byte[] blob = encrypt(json);
 
-			Files.write(secureFile.toPath(), blob);
+			// 先写临时文件并解密回读，确认密文与密钥配套再替换正本
+			Files.write(tempFile.toPath(), blob);
+
+			if(decrypt(Files.readAllBytes(tempFile.toPath())) == null) {
+				SoarLogger.error("Account vault round-trip check failed; keeping previous file untouched.");
+				tempFile.delete();
+				return;
+			}
+
+			try {
+				Files.move(tempFile.toPath(), secureFile.toPath(),
+						StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+			} catch (AtomicMoveNotSupportedException notAtomic) {
+				Files.move(tempFile.toPath(), secureFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+			}
 
 			harden(secureFile.toPath());
 			harden(keyFile.toPath());
-
-			// 写完立刻解一遍，确认密文和密钥确实配套，再动明文
-			if(decrypt(blob) == null) {
-				SoarLogger.error("Account vault round-trip check failed; keeping plaintext file.");
-				return;
-			}
 
 			// 明文副本不保留：留一份 .bak 等于什么都没做
 			if(legacyFile.isFile()) {
 				if(!legacyFile.delete()) {
 					SoarLogger.error("Failed to remove plaintext Account.json after encryption");
 				}
-				migratedFromLegacy = false;
 			}
+
+			migratedFromLegacy = false;
 
 		} catch (Exception e) {
 			SoarLogger.error("Failed to write account vault", e);
@@ -143,10 +181,25 @@ public final class AccountVault {
 		return dpapiProtect != null && dpapiUnprotect != null;
 	}
 
+	/** 只读取现有密钥；不存在或长度不对返回 null，绝不新建（解密路径不能产生副作用）。 */
+	private SecretKeySpec readKey() {
+
+		try {
+			if(keyFile.isFile() && keyFile.length() == KEY_LENGTH) {
+				return new SecretKeySpec(Files.readAllBytes(keyFile.toPath()), "AES");
+			}
+		} catch (Exception ignored) {
+		}
+
+		return null;
+	}
+
 	private SecretKeySpec loadKey() throws Exception {
 
-		if(keyFile.isFile() && keyFile.length() == KEY_LENGTH) {
-			return new SecretKeySpec(Files.readAllBytes(keyFile.toPath()), "AES");
+		SecretKeySpec existing = readKey();
+
+		if(existing != null) {
+			return existing;
 		}
 
 		byte[] key = new byte[KEY_LENGTH];
@@ -213,12 +266,19 @@ public final class AccountVault {
 				return null;
 			}
 
+			SecretKeySpec key = readKey();
+
+			if(key == null) {
+				SoarLogger.error("Account.key is missing; AES vault cannot be decrypted.");
+				return null;
+			}
+
 			try {
 				byte[] iv = Arrays.copyOfRange(raw, MAGIC_AES.length, MAGIC_AES.length + IV_LENGTH);
 				byte[] payload = Arrays.copyOfRange(raw, MAGIC_AES.length + IV_LENGTH, raw.length);
 
 				Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-				cipher.init(Cipher.DECRYPT_MODE, loadKey(), new GCMParameterSpec(TAG_BITS, iv));
+				cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
 				cipher.updateAAD(MAGIC_AES);
 
 				return new String(cipher.doFinal(payload), StandardCharsets.UTF_8);

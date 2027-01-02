@@ -219,6 +219,16 @@ public class AccountManager {
 		
 		Account old = getAccountByName(name);
 		
+		// 已有微软 / Cookie 账号时不要替换成 LAUNCHER：启动器只给一个会话令牌，
+		// 拿它覆盖会把这个账号的微软刷新令牌永久丢掉，之后再也无法自动续期。
+		// 这两种账号自身有续期路径（微软走 refresh token，Cookie 走 ms 刷新令牌），
+		// 保留原对象、只把当前账号指过去即可。
+		if(old != null && (old.getType() == AccountType.MICROSOFT || old.getType() == AccountType.COOKIE)) {
+			currentAccount = name;
+			save();
+			return;
+		}
+		
 		if(old != null) {
 			accounts.remove(old);
 		}
@@ -266,6 +276,11 @@ public class AccountManager {
 	
 	public void load() {
 		
+		// 先解析到局部列表，全部成功后才替换内存里的账号：
+		// 读失败或解析失败时不能把已经载入的账号清空
+		ArrayList<Account> loadedAccounts = new ArrayList<Account>();
+		String loadedCurrent = "null";
+		
 		try {
 			
 			String json = vault.read();
@@ -281,7 +296,7 @@ public class AccountManager {
 				
 				JsonArray jsonArray = JsonUtils.getArrayProperty(jsonObject, "Accounts");
 				
-				currentAccount = JsonUtils.getStringProperty(jsonObject, "Current Account", "null");
+				loadedCurrent = JsonUtils.getStringProperty(jsonObject, "Current Account", "null");
 				
 				if(jsonArray != null) {
 					
@@ -295,10 +310,15 @@ public class AccountManager {
 						Account loaded = new Account(JsonUtils.getStringProperty(accJsonObject, "Name", "null"), JsonUtils.getStringProperty(accJsonObject, "UUID", "null"),
 								JsonUtils.getStringProperty(accJsonObject, "Refresh Token", "0"), loadType(JsonUtils.getIntProperty(accJsonObject, "Account Type", 0)));
 						loaded.setMsRefreshToken(JsonUtils.getStringProperty(accJsonObject, "Microsoft Refresh Token", ""));
-						accounts.add(loaded);
+						loadedAccounts.add(loaded);
 					}
 				}
 			}
+			
+			// 走到这里说明存档完整解析过：安全替换内存里的账号
+			accounts.clear();
+			accounts.addAll(loadedAccounts);
+			currentAccount = loadedCurrent;
 			
 			// 读到的是旧版明文存档：马上重写成密文，并删掉明文
 			if(vault.isMigratedFromLegacy()) {
@@ -322,7 +342,36 @@ public class AccountManager {
 	}
 	
 	public void setCurrentAccount(Account account) {
-		this.currentAccount = account.getName();
+		
+		// 传 null 时写回与存档默认值一致的占位，避免空指针
+		this.currentAccount = account == null ? "null" : account.getName();
+	}
+
+	/**
+	 * 删除账号并存档。删掉的正好是当前账号时，自动切到列表里第一个可用账号；
+	 * 列表空了就把当前指针清成占位值，不留一个指向已删除名字的悬空指针。
+	 */
+	public synchronized void removeAccount(Account account) {
+		
+		if(account == null) {
+			return;
+		}
+		
+		accounts.remove(account);
+		
+		if(account.getName() != null && account.getName().equals(currentAccount)) {
+			
+			Account next = accounts.isEmpty() ? null : accounts.get(0);
+			
+			if(next == null) {
+				currentAccount = "null";
+			}else {
+				currentAccount = next.getName();
+				applyStoredSession(next);
+			}
+		}
+		
+		save();
 	}
 	
 	public Account getAccountByName(String name) {
