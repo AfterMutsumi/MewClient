@@ -1,8 +1,6 @@
 package me.eldodebug.soar.management.account;
 
 import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
 import java.util.ArrayList;
 import java.util.Iterator;
 
@@ -29,30 +27,25 @@ public class AccountManager {
 	
 	private ArrayList<Account> accounts = new ArrayList<Account>();
 	private MicrosoftAuthentication authenticator = new MicrosoftAuthentication();
+	private AccountVault vault;
 	private String currentAccount;
 	
 	public AccountManager() {
 		
 		FileManager fileManager = Soar.getInstance().getFileManager();
 		File microsoftDir = new File(fileManager.getExternalDir(), "microsoft");
-		File accountFile = new File(fileManager.getSoarDir(), "Account.json");
 		File skinDir = new File(fileManager.getCacheDir(), "skin");
 		
 		if(!microsoftDir.exists()) {
 			fileManager.createDir(microsoftDir);
 		}
 		
-		if(!accountFile.exists()) {
-			fileManager.createFile(accountFile);
-		}
-		
 		if(!skinDir.exists()) {
 			fileManager.createDir(skinDir);
 		}
 		
-		if(accountFile.length() > 0) {
-			load();
-		}
+		vault = new AccountVault(fileManager.getSoarDir());
+		load();
 		
 		// 启动器传来的正版 session 优先，先登记成 LAUNCHER 账号再决定用哪个
 		adoptLauncherSession();
@@ -239,9 +232,7 @@ public class AccountManager {
 	
 	public synchronized void save() {
 		
-		FileManager fileManager = Soar.getInstance().getFileManager();
-		
-		try (FileWriter writer = new FileWriter(new File(fileManager.getSoarDir(), "Account.json"))) {
+		try {
 			 
 			Gson gson = new Gson();
 			JsonObject jsonObject = new JsonObject();
@@ -266,7 +257,8 @@ public class AccountManager {
 			
 			jsonObject.add("Accounts", jsonArray);
 			
-			gson.toJson(jsonObject, writer);
+			// 凭据不落明文：交给 vault 加密，密钥与密文分文件保存
+			vault.write(gson.toJson(jsonObject));
 		} catch (Exception e) {
 			SoarLogger.error("Failed to save account", e);
 		}
@@ -274,12 +266,16 @@ public class AccountManager {
 	
 	public void load() {
 		
-		FileManager fileManager = Soar.getInstance().getFileManager();
-		
-		try (FileReader reader = new FileReader(new File(fileManager.getSoarDir(), "Account.json"))) {
+		try {
+			
+			String json = vault.read();
+			
+			if(json == null || json.trim().isEmpty()) {
+				return;
+			}
 			
 			Gson gson = new Gson();
-			JsonObject jsonObject = gson.fromJson(reader, JsonObject.class);
+			JsonObject jsonObject = gson.fromJson(json, JsonObject.class);
 			
 			if(jsonObject != null && jsonObject.isJsonObject()) {
 				
@@ -302,6 +298,11 @@ public class AccountManager {
 						accounts.add(loaded);
 					}
 				}
+			}
+			
+			// 读到的是旧版明文存档：马上重写成密文，并删掉明文
+			if(vault.isMigratedFromLegacy()) {
+				save();
 			}
 		} catch (Exception e) {
 			SoarLogger.error("Failed to load account", e);

@@ -53,7 +53,7 @@
 - 也支持 Localts `M.C…` 刷新令牌、Minecraft access token；
 - 登录成功后账号会出现在账号列表中，可在游戏内切换。
 
-> 凭据来自 `naczo5/Account-Switcher-with-Cookies`（LGPL-3.0）的移植；Cookie 对应的访问令牌保存在 `soar/Account.json`，**未加密**，请不要把该文件发给别人。首次获取需要有效且未过期的微软登录 Cookie，过期请重新导出。
+> 凭据来自 `naczo5/Account-Switcher-with-Cookies`（LGPL-3.0）的移植。账号凭据不再明文落盘：保存在 `soar/Account.dat`，Windows 下用系统 DPAPI 加密（密钥由系统按「当前用户 + 当前机器」保管，硬盘上不存密钥），非 Windows 退回 AES-256-GCM，密钥单独存 `soar/Account.key` 并收紧到仅属主可读。旧的明文 `soar/Account.json` 会在首次启动时自动迁移成密文并删除明文。即便如此也不要把这两个文件发给别人。首次获取需要有效且未过期的微软登录 Cookie，过期请重新导出。
 
 ## OptiFine 高清修复
 

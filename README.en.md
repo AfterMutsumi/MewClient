@@ -55,7 +55,7 @@ The account screen in the main menu now includes built-in **Cookie login**, with
 - Localts `M.C…` refresh tokens and Minecraft access tokens are accepted too;
 - After a successful login the account is saved and can be switched in-game.
 
-> Ported from `naczo5/Account-Switcher-with-Cookies` (LGPL-3.0). Credentials are stored **unencrypted** in `soar/Account.json`; do not share that file. The imported Microsoft cookies must still be valid and unexpired.
+> Ported from `naczo5/Account-Switcher-with-Cookies` (LGPL-3.0). Credentials are no longer written in plaintext: they live in `soar/Account.dat`, encrypted with Windows DPAPI (the key is held by the OS per user and machine, never stored on disk); on non-Windows systems it falls back to AES-256-GCM with a separate `soar/Account.key` restricted to the owner. An old plaintext `soar/Account.json` is migrated to ciphertext on first launch and the plaintext is deleted. Still do not share either file. The imported Microsoft cookies must remain valid and unexpired.
 
 ## OptiFine
 

@@ -1,10 +1,9 @@
 buildscript {
     repositories {
         mavenCentral()
-        jcenter()
         maven {
             name = "forge"
-            url = "http://files.minecraftforge.net/maven"
+            url = "https://maven.minecraftforge.net/"
         }
         maven {
             name = 'sponge'
@@ -15,7 +14,9 @@ buildscript {
         }
     }
     dependencies {
-        classpath 'net.minecraftforge.gradle:ForgeGradle:2.1-SNAPSHOT'
+        classpath 'net.minecraftforge.gradle:ForgeGradle:2.1.6'
+        // mixingradle 0.7.x 起依赖 Gradle 6.6 API，本仓库用 Gradle 4.7 起不来；
+        // 0.6 在官方仓库只有 SNAPSHOT。要固定必须连 Gradle 与 ForgeGradle 一起大版本升级。
         classpath 'org.spongepowered:mixingradle:0.6-SNAPSHOT'
     }
 }
@@ -50,7 +51,6 @@ repositories {
         name "spongepowered"
         url "https://repo.spongepowered.org/maven/"
     }
-    jcenter()
     mavenCentral()
 }
 
@@ -60,6 +60,8 @@ configurations {
 }
 
 dependencies {
+    // mixin 0.7.11 在官方仓库只有 -SNAPSHOT，没有对应的固定发布版；0.8.x 改了 API，
+    // 换过去要同步改 mixin 配置与全部注入点，不在本次范围内。
     embed('org.spongepowered:mixin:0.7.11-SNAPSHOT') {
         exclude module: 'launchwrapper'
         exclude module: 'guava'
