@@ -4,6 +4,8 @@ import java.awt.Color;
 import java.util.ArrayList;
 
 import me.eldodebug.soar.management.color.palette.ColorPalette;
+import me.eldodebug.soar.management.mods.impl.GlobalSettingsMod;
+import me.eldodebug.soar.management.mods.settings.impl.ColorSetting;
 
 public class ColorManager {
 
@@ -12,6 +14,10 @@ public class ColorManager {
 	
 	private AccentColor currentColor;
 	private Theme theme;
+
+	// HUD 主题色由 GlobalSettingsMod.hudColorSetting 派生，按 RGB 缓存，避免每帧新建对象。
+	private AccentColor hudColor;
+	private int hudColorKey = Integer.MIN_VALUE;
 	
 	public ColorManager() {
 		
@@ -77,6 +83,40 @@ public class ColorManager {
 		}
 		
 		return getColorByName("Default");
+	}
+
+	/**
+	 * HUD 组件专用的强调色。
+	 *
+	 * <p>菜单仍然用 {@link #getCurrentColor()}（Accent Color 预设色板），HUD 改用玩家自由取的主题色。
+	 * 两个色停靠点：color1 就是玩家选的颜色；color2 向白色推 30%，这样渐变背景/发光仍有层次，
+	 * 不会因为单色而看不出渐变。<p>
+	 */
+	public AccentColor getHudColor() {
+
+		GlobalSettingsMod global = GlobalSettingsMod.getInstance();
+		ColorSetting setting = global == null ? null : global.getHudColorSetting();
+
+		if(setting == null || setting.getColor() == null) {
+			return currentColor;
+		}
+
+		Color base = setting.getColor();
+		int key = base.getRGB();
+
+		if(hudColor == null || hudColorKey != key) {
+
+			Color second = new Color(
+					base.getRed() + Math.round((255 - base.getRed()) * 0.3F),
+					base.getGreen() + Math.round((255 - base.getGreen()) * 0.3F),
+					base.getBlue() + Math.round((255 - base.getBlue()) * 0.3F),
+					base.getAlpha());
+
+			hudColor = new AccentColor("HUD", base, second);
+			hudColorKey = key;
+		}
+
+		return hudColor;
 	}
 
 	public Theme getTheme() {

@@ -2,6 +2,7 @@ package me.eldodebug.soar.management.nanovg;
 
 import java.awt.Color;
 import java.io.File;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -14,6 +15,7 @@ import org.lwjgl.opengl.GL11;
 
 import me.eldodebug.soar.logger.SoarLogger;
 import me.eldodebug.soar.management.nanovg.asset.AssetManager;
+import me.eldodebug.soar.management.nanovg.asset.NVGAsset;
 import me.eldodebug.soar.management.nanovg.font.Font;
 import me.eldodebug.soar.management.nanovg.font.FontManager;
 import me.eldodebug.soar.management.nanovg.font.IconInk;
@@ -48,6 +50,9 @@ public class NanoVGManager {
 	private int cachedGuiScale = -1;
 
 	private long nvg;
+	// Multiplies every setAlpha() while a nested UI layer is fading, so child surfaces cannot reset the layer to full.
+	private float alphaLayer = 1F;
+	private final ArrayDeque<Float> alphaLayerStack = new ArrayDeque<Float>();
 	
 	private FontManager fontManager;
 	private AssetManager assetManager;
@@ -88,6 +93,9 @@ public class NanoVGManager {
     	ScaledResolution sr = getScaledResolution();
 
         GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
+        // Guard against any unbalanced pushAlpha/popAlpha from a previous frame poisoning the whole UI.
+        alphaLayer = 1F;
+        alphaLayerStack.clear();
         NanoVG.nvgBeginFrame(nvg, mc.displayWidth, mc.displayHeight, 1);
 
         if(scale) {
@@ -468,29 +476,40 @@ public class NanoVGManager {
 
 	
 	public void drawShadow(float x, float y, float width, float height, float radius, int strength) {
-		
-		int alpha = 1;
-		
-		for(float f = strength; f > 0; f--) {
-			drawOutlineRoundedRect(x - (f / 2), y - (f / 2), width + f, height + f, radius + 2, f, new Color(0, 0, 0, alpha));
-
-			alpha+=2;
-		}
+		float feather = Math.max(4F, strength * 1.7F);
+		int alpha = Math.min(46, 12 + Math.max(1, strength) * 2);
+		drawSoftShadow(x, y, width, height, radius, new Color(0, 0, 0, alpha), feather);
 	}
-	
+
 	public void drawShadow(float x, float y, float width, float height, float radius) {
 		drawShadow(x, y, width, height, radius, 7);
 	}
-	
-	public void drawGradientShadow(float x, float y, float width, float height, float radius, Color color1, Color color2) {
-		
-		int alpha = 1;
-		
-		for(float f = 10; f > 0; f--) {
-			drawGradientOutlineRoundedRect(x - (f / 2), y - (f / 2), width + f, height + f, radius + 2, f, ColorUtils.applyAlpha(color1, alpha), ColorUtils.applyAlpha(color2, alpha));
 
-			alpha+=3;
+	public void drawGradientShadow(float x, float y, float width, float height, float radius, Color color1, Color color2) {
+		Color glow = new Color(color1.getRed(), color1.getGreen(), color1.getBlue(), 34);
+		drawSoftShadow(x, y, width, height, radius, glow, 18F);
+	}
+
+	/**
+	 * 一层平滑的圆角投影。旧实现用多圈描边叠加，圆角外会出现明显的黑边和一条条阶带。
+	 * 这里改用 NanoVG 的盒渐变，内圈颜色向外连续衰减到全透明。
+	 */
+	private void drawSoftShadow(float x, float y, float width, float height, float radius, Color inner, float feather) {
+		if(width <= 0.01F || height <= 0.01F || feather <= 0.01F) {
+			return;
 		}
+		float safeRadius = Math.max(0F, Math.min(radius, Math.min(width, height) * 0.5F));
+		float spread = Math.max(3F, feather);
+		float offsetY = Math.min(spread * 0.25F, 3.5F);
+		NVGPaint paint = NVGPaint.calloc();
+		NVGColor innerColor = getColor(inner);
+		NVGColor outerColor = getColor(new Color(inner.getRed(), inner.getGreen(), inner.getBlue(), 0));
+		NanoVG.nvgBoxGradient(nvg, x, y + offsetY, width, height, safeRadius, spread, innerColor, outerColor, paint);
+		NanoVG.nvgBeginPath(nvg);
+		NanoVG.nvgRoundedRect(nvg, x - spread, y + offsetY - spread, width + spread * 2F, height + spread * 2F, safeRadius + spread);
+		NanoVG.nvgFillPaint(nvg, paint);
+		NanoVG.nvgFill(nvg);
+		paint.free();
 	}
 	
 	public void drawCircle(float x, float y, float radius, Color color) {
@@ -668,6 +687,33 @@ public class NanoVGManager {
 	    return bounds[3] - bounds[1];
 	}
 
+	/** 步进宽度（字形前进量，非墨迹宽度），用于逐字精准排布。 */
+	public float getTextAdvance(String text, float size, Font font) {
+		if(text == null || text.isEmpty()) return 0F;
+		NanoVG.nvgFontSize(nvg, size);
+		NanoVG.nvgFontFace(nvg, font.getName());
+		NanoVG.nvgTextAlign(nvg, NanoVG.NVG_ALIGN_LEFT);
+		float[] tmp = new float[4];
+		return NanoVG.nvgTextBounds(nvg, 0F, 0F, text, tmp);
+	}
+
+	/** 整串文字墨迹左沿为 inkLeft 时对应的 penX。 */
+	public float getTextPenLeft(String text, float inkLeft, float size, Font font) {
+		float[] bounds = measureInk(text, size, font);
+		return inkLeft - bounds[0];
+	}
+
+	/** 整串文字墨迹垂直居中到 centerY 时对应的基线 y。 */
+	public float getTextBaseline(String text, float centerY, float size, Font font) {
+		float[] bounds = measureInk(text, size, font);
+		return centerY - ((bounds[1] + bounds[3]) / 2F);
+	}
+
+	/** 以裸 pen 坐标绘制文字，penY 为基线。 */
+	public void drawTextAtPen(String text, float penX, float penY, Color color, float size, Font font) {
+		drawTextPen(text, penX, penY, color, size, font);
+	}
+
 	public void scale(float x, float y, float scale) {
 		NanoVG.nvgTranslate(nvg, x, y);
 		NanoVG.nvgScale(nvg, scale, scale);
@@ -691,11 +737,28 @@ public class NanoVGManager {
 	}
 	
 	public void setAlpha(float alpha) {
-		NanoVG.nvgGlobalAlpha(nvg, alpha);
+		NanoVG.nvgGlobalAlpha(nvg, Math.max(0F, Math.min(1F, alpha)) * alphaLayer);
 	}
 	
 	public void scissor(float x, float y, float width, float height) {
 		NanoVG.nvgScissor(nvg, x, y, width, height);
+	}
+
+	/** Intersects with the current clip instead of replacing it; always pair with save()/restore(). */
+	public void intersectScissor(float x, float y, float width, float height) {
+		NanoVG.nvgIntersectScissor(nvg, x, y, Math.max(0.5F, width), Math.max(0.5F, height));
+	}
+
+	/** Starts a group whose alpha multiplies all nested setAlpha() calls until popAlpha(). */
+	public void pushAlpha(float alpha) {
+		alphaLayerStack.push(Float.valueOf(alphaLayer));
+		alphaLayer *= Math.max(0F, Math.min(1F, alpha));
+		NanoVG.nvgGlobalAlpha(nvg, alphaLayer);
+	}
+
+	public void popAlpha() {
+		alphaLayer = alphaLayerStack.isEmpty() ? 1F : alphaLayerStack.pop().floatValue();
+		NanoVG.nvgGlobalAlpha(nvg, alphaLayer);
 	}
 	
 	public void drawSvg(ResourceLocation location, float x, float y, float width, float height, Color color) {
@@ -937,6 +1000,40 @@ public class NanoVGManager {
 		drawRoundedImage(file, x, y, width, height, radius, 1.0F);
 	}
 	
+	/** Cover-fit image into a rounded box (center crop, no aspect distortion). */
+	public void drawImageCover(ResourceLocation location, float x, float y, float width, float height, float radius) {
+		if(assetManager.loadImage(nvg, location)) {
+			NVGAsset asset = assetManager.getAsset(location);
+			if(asset != null) drawImageCoverPattern(asset.getImage(), asset.getWidth(), asset.getHeight(), x, y, width, height, radius);
+		}
+	}
+
+	public void drawImageCover(File file, float x, float y, float width, float height, float radius) {
+		if(assetManager.loadImage(nvg, file)) {
+			NVGAsset asset = assetManager.getAsset(file);
+			if(asset != null) drawImageCoverPattern(asset.getImage(), asset.getWidth(), asset.getHeight(), x, y, width, height, radius);
+		}
+	}
+
+	private void drawImageCoverPattern(int image, int imageW, int imageH, float x, float y, float width, float height, float radius) {
+		if(imageW <= 0 || imageH <= 0 || width <= 0 || height <= 0) return;
+		float scale = Math.max(width / imageW, height / imageH);
+		float drawW = imageW * scale, drawH = imageH * scale;
+		float ox = x - (drawW - width) * 0.5F, oy = y - (drawH - height) * 0.5F;
+		NVGPaint paint = NVGPaint.calloc();
+		try {
+			NanoVG.nvgBeginPath(nvg);
+			NanoVG.nvgImagePattern(nvg, ox, oy, drawW, drawH, 0, image, 1.0F, paint);
+			if(radius > 0.01F) NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
+			else NanoVG.nvgRect(nvg, x, y, width, height);
+			NanoVG.nvgFillPaint(nvg, paint);
+			NanoVG.nvgFill(nvg);
+			NanoVG.nvgClosePath(nvg);
+		} finally {
+			paint.free();
+		}
+	}
+
 	public void loadImage(File file) {
 		assetManager.loadImage(nvg, file);
 	}
@@ -984,7 +1081,9 @@ public class NanoVGManager {
 		
 		while(!isInRange) {
 			
-			if(getTextWidth(text, fontSize, font) > width) {
+			// 文本已经被切空就必须停：宽度 <= 0（比如侧栏展开动画第一帧）时 getTextWidth("") 仍不满足，
+			// 旧代码会继续 substring(0, -1) 抛 StringIndexOutOfBoundsException，把整个编辑器叠加层这一帧画崩。
+			if(text.length() > 0 && getTextWidth(text, fontSize, font) > width) {
 				text = text.substring(0, text.length() - 1);
 				isRemoved = true;
 			} else {
@@ -992,7 +1091,7 @@ public class NanoVGManager {
 			}
 		}
 		
-		return text + (isRemoved ? "..." : "");
+		return text.isEmpty() ? "" : text + (isRemoved ? "..." : "");
 	}
 	
 	public long getContext() {

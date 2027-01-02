@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import me.eldodebug.soar.debug.ParticleCullStats;
 import me.eldodebug.soar.management.mods.impl.FPSBoostMod;
+import me.eldodebug.soar.management.mods.impl.ParticleControlMod;
 import net.minecraft.client.particle.EffectRenderer;
 import net.minecraft.client.particle.EntityFX;
 import net.minecraft.client.renderer.WorldRenderer;
@@ -87,6 +88,11 @@ public class MixinEffectRenderer {
 	@Redirect(method = "renderParticles", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/particle/EntityFX;renderParticle(Lnet/minecraft/client/renderer/WorldRenderer;Lnet/minecraft/entity/Entity;FFFFFF)V"))
 	public void cullParticle(EntityFX particle, WorldRenderer worldRenderer, Entity camera, float partialTicks,
 			float rotationX, float rotationXZ, float rotationZ, float rotationYZ, float rotationXY) {
+
+		ParticleControlMod particleControl = ParticleControlMod.getInstance();
+		if(particleControl != null && !particleControl.shouldRenderParticle(particle)) {
+			return;
+		}
 
 		Frustum frustum = particleFrustum;
 

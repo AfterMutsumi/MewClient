@@ -31,7 +31,7 @@ public class CalendarMod extends HUDMod {
 		
 		Calendar calendar = Calendar.getInstance();
 		
-		AccentColor currentColor = Soar.getInstance().getColorManager().getCurrentColor();
+		AccentColor currentColor = Soar.getInstance().getColorManager().getHudColor();
 		
 		String[] dayOfWeek = {"Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"};
 		float offsetX = 0;

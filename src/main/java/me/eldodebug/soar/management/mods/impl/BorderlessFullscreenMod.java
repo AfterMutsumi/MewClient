@@ -60,11 +60,21 @@ public class BorderlessFullscreenMod extends Mod {
 		}
 	}
 	
+	/**
+	 * Display.setDisplayMode() 会销毁并重建窗口，重建后的无边框窗口不会自动套上可调整大小/最大化样式；
+	 * 而 Display.setResizable(true) 在内部状态已是 true 时会直接返回不应用样式，所以必须 false→true 强制重套一次。
+	 */
+	private void forceResizableStyle() {
+		Display.setResizable(false);
+		Display.setResizable(true);
+	}
+
 	private void setBorderlessFullscreen(boolean state) {
 		try {
 			System.setProperty("org.lwjgl.opengl.Window.undecorated", Boolean.toString(state));
 			Display.setFullscreen(false);
-			Display.setResizable(!state);
+			// 无边框模式下也保持窗口可调整大小：缩小后还能重新拖大/最大化，不必只能靠 F11 恢复
+			Display.setResizable(true);
 
 			if(state) {
 				prevX = Display.getX();
@@ -73,11 +83,13 @@ public class BorderlessFullscreenMod extends Mod {
 				prevHeight = mc.displayHeight;
 				Display.setDisplayMode(new DisplayMode(Display.getDesktopDisplayMode().getWidth(), Display.getDesktopDisplayMode().getHeight()));
 				Display.setLocation(0, 0);
+				forceResizableStyle();
 				((IMixinMinecraft)mc).resizeWindow(Display.getDesktopDisplayMode().getWidth(), Display.getDesktopDisplayMode().getHeight());
 			}
 			else {
 				Display.setDisplayMode(new DisplayMode(prevWidth, prevHeight));
 				Display.setLocation(prevX, prevY);
+				forceResizableStyle();
 				((IMixinMinecraft)mc).resizeWindow(prevWidth, prevHeight);
 
 				if(mc.inGameHasFocus) {

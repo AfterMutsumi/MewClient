@@ -44,39 +44,75 @@ public abstract class Event {
 
 	private static void call(Event event) {
 		
+		List<Data> callList = dispatchList(event);
+		
+		if (callList != null) {
+			for (Data data : callList) {
+				invoke(data, event);
+			}
+		}
+	}
+
+	/**
+	 * 只派发 EventRender2D 里位于聊天栏某一侧的监听器：below=true 派发层级小于 split 的（先画、会被聊天栏盖住），
+	 * below=false 派发层级 >= split 的（后画、盖在聊天栏上面）。其它不是 {@link HudLayerProvider} 的监听器按最小层级算，
+	 * 与排序规则 {@link #layerOf(Object)} 保持一致。
+	 */
+	public static void callRender2DLayer(EventRender2D event, int split, boolean below) {
+		// 私有字段不能通过子类引用访问（EventRender2D 视图下 cancelled 不可见），走 setter。
+		event.setCancelled(false);
+		List<Data> callList = dispatchList(event);
+		if(callList == null) {
+			return;
+		}
+		for(Data data : callList) {
+			int layer = layerOf(data.source);
+			if(below ? layer >= split : layer < split) {
+				continue;
+			}
+			invoke(data, event);
+		}
+	}
+
+	private static void invoke(Data data, Event event) {
+		try {
+			data.target.invoke(data.source, event);
+		} catch (IllegalAccessException e) {
+			e.printStackTrace();
+		} catch (InvocationTargetException e) {
+			e.printStackTrace();
+		}
+	}
+
+	private static List<Data> dispatchList(Event event) {
+		
 		Soar instance = Soar.getInstance();
 		EventManager eventManager = instance.getEventManager();
 		ArrayHelper<Data> dataList = eventManager.get(event.getClass());
 		
-		if (dataList != null) {
-			List<Data> callList;
-			synchronized(DISPATCH_CACHE) {
-				int currentVersion = eventManager.getVersion();
-				if (DISPATCH_CACHE_VERSION != currentVersion) {
-					DISPATCH_CACHE.clear();
-					DISPATCH_CACHE_VERSION = currentVersion;
-				}
-				callList = DISPATCH_CACHE.get(event.getClass());
-				if (callList == null) {
-					List<Data> built = new ArrayList<Data>(dataList.size());
-					for (Data d : dataList) built.add(d);
-					if (event instanceof EventRender2D) {
-						Collections.sort(built, RENDER2D_ORDER);
-					}
-					callList = built;
-					DISPATCH_CACHE.put(event.getClass(), callList);
-				}
+		if (dataList == null) {
+			return null;
+		}
+		
+		List<Data> callList;
+		synchronized(DISPATCH_CACHE) {
+			int currentVersion = eventManager.getVersion();
+			if (DISPATCH_CACHE_VERSION != currentVersion) {
+				DISPATCH_CACHE.clear();
+				DISPATCH_CACHE_VERSION = currentVersion;
 			}
-			for (Data data : callList) {
-				try {
-					data.target.invoke(data.source, event);
-				} catch (IllegalAccessException e) {
-					e.printStackTrace();
-				} catch (InvocationTargetException e) {
-					e.printStackTrace();
+			callList = DISPATCH_CACHE.get(event.getClass());
+			if (callList == null) {
+				List<Data> built = new ArrayList<Data>(dataList.size());
+				for (Data d : dataList) built.add(d);
+				if (event instanceof EventRender2D) {
+					Collections.sort(built, RENDER2D_ORDER);
 				}
+				callList = built;
+				DISPATCH_CACHE.put(event.getClass(), callList);
 			}
 		}
+		return callList;
 	}
 
 	private static int layerOf(Object source) {

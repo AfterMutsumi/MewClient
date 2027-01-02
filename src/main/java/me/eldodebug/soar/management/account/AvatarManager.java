@@ -93,6 +93,25 @@ public class AvatarManager {
 				return customAvatar;
 			}
 
+			return getHeadFile(account);
+		} catch (Throwable t) {
+			logFailure("avatar-resolve", "Failed to resolve the avatar file", t);
+			return null;
+		}
+	}
+
+	/**
+	 * 账号自己的头像：缓存里有就用，没有就从皮肤裁，或者后台按 UUID 拉一次。
+	 * <p>刻意不套「自定义头像」——那是给本机预览用的，套上去会让账号列表里每个人都变成同一张脸。</p>
+	 */
+	public File getHeadFile(Account account) {
+
+		if(account == null) {
+			return null;
+		}
+
+		try {
+
 			FileManager fileManager = getFileManager();
 
 			if(fileManager == null) {

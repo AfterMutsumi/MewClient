@@ -18,6 +18,7 @@ import me.eldodebug.soar.management.event.impl.EventGamma;
 import me.eldodebug.soar.management.event.impl.EventHurtCamera;
 import me.eldodebug.soar.management.event.impl.EventPlayerHeadRotation;
 import me.eldodebug.soar.management.event.impl.EventRender3D;
+import me.eldodebug.soar.utils.render.blur.HudBackdropBlur;
 import me.eldodebug.soar.management.event.impl.EventShader;
 import me.eldodebug.soar.management.event.impl.EventZoomFov;
 import me.eldodebug.soar.management.language.TranslateText;
@@ -70,6 +71,9 @@ public abstract class MixinEntityRenderer {
 	
     @Inject(method = "renderWorldPass", at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/EntityRenderer;renderHand:Z", shift = At.Shift.BEFORE))
     private void onRender3D(int pass, float partialTicks, long finishTimeNano, CallbackInfo ci) {
+    	// 世界画完、模组画自己的世界空间面板之前：先把上一帧登记的面板矩形糊掉。
+    	// 面板每帧位移只有十几毫秒那么多，滞后一帧换来的是一帧只跑一次 Kawase。
+    	HudBackdropBlur.beginWorldFrame();
     	new EventRender3D(partialTicks).call();
     }
     

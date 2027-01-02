@@ -41,6 +41,7 @@ import me.eldodebug.soar.utils.ColorUtils;
 import me.eldodebug.soar.utils.ServerUtils;
 import me.eldodebug.soar.utils.animation.simple.SimpleAnimation;
 import me.eldodebug.soar.utils.buffer.ScreenAnimation;
+import me.eldodebug.soar.utils.render.blur.HudBackdropBlur;
 import net.minecraft.client.entity.AbstractClientPlayer;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
@@ -82,6 +83,9 @@ public class TargetInfoMod extends HUDMod {
 	// 3D 面板在世界里的基础高度（格）。以前取 entity.height * 0.75 算出来接近 1.35 格，
 	// 比玩家肩膀还高，看上去就是"大小出错"；现在换成固定基准，再乘菜单里的"面板大小"。
 	private static final float BASE_PANEL_HEIGHT = 0.42F;
+	// 3D 面板背景填充的透明度系数：HUDMod 的彩色主题底色从 220 降到 168 后，
+	// 这里用 0.94 让 3D 面板维持原来的不透明度（168*0.94 ≈ 158），背后仍透出模糊。
+	private static final float GLASS_FILL_ALPHA = 0.94F;
 
 	private static final String[] WORDS = new String[]{"BOOM!", "NICE!", "ULTRA!", "SMASH!"};
 
@@ -392,7 +396,7 @@ public class TargetInfoMod extends HUDMod {
 		double y = entity.lastTickPosY + (entity.posY - entity.lastTickPosY) * partialTicks - renderManager.viewerPosY;
 		double z = entity.lastTickPosZ + (entity.posZ - entity.lastTickPosZ) * partialTicks - renderManager.viewerPosZ;
 
-		AccentColor accent = Soar.getInstance().getColorManager().getCurrentColor();
+		AccentColor accent = Soar.getInstance().getColorManager().getHudColor();
 		float pulse = 0.85F + 0.15F * (float) Math.sin(now / 260.0D + entity.getEntityId());
 		float radius = entity.width * 0.75F + 0.18F;
 		float width = 2.0F + entry.hurt * 2.4F;
@@ -734,6 +738,15 @@ public class TargetInfoMod extends HUDMod {
 		float top = (PAD_TOP + 23.0F) * (fullHeight / texHeight);
 		float bottom = -(texHeight - PAD_TOP - 23.0F) * (fullHeight / texHeight);
 
+		// 玻璃底：只声明「这一帧有世界面板要磨砂」，具体位置由下面贴图时按顶点屏幕坐标决定，
+		// 不再登记屏幕矩形 —— 那会因为包围盒和缺深度在面板外糊出一大片、还会盖住挡在前面的实体。
+		if(entry.visible) {
+			HudBackdropBlur.requestWorldPanel(entityX + cameraRightX * offset,
+					entityY + entity.height * 0.52D,
+					entityZ + cameraRightZ * offset,
+					quadWidth / 2.0F, quadHeight / 2.0F, 9.0F);
+		}
+
 		GlStateManager.pushMatrix();
 		GlStateManager.enableBlend();
 		GlStateManager.tryBlendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
@@ -753,6 +766,39 @@ public class TargetInfoMod extends HUDMod {
 		GlStateManager.rotate(-renderManager.playerViewY, 0.0F, 1.0F, 0.0F);
 		GlStateManager.rotate((mc.gameSettings.thirdPersonView == 2 ? -1 : 1) * renderManager.playerViewX, 1.0F, 0.0F, 0.0F);
 
+		// 先贴一层玻璃：把这一帧的模糊纹理按顶点屏幕坐标采回来，稍靠后 2mm，避免和面板内容打架。
+		// 深度测试是开着的，所以被玩家/方块挡住时它也会一起被挡住。
+		//
+		// 玻璃层必须严格等于「卡片实际画进贴图的那块」，不能自己另算一套坐标：
+		// 下面贴图是从整张 FBO（含四周 PAD 透明边距）铺出来的，卡片只在其中一小块，
+		// 而且 HUD 编辑器里的 2D 缩放（profile 里可能是 0.5）会直接改变卡片在贴图里的大小，
+		// 所以必须按 scale 反算卡片矩形。
+		float bodyScale = this.getScale();
+		// 玻璃层要贴的矩形，必须和「卡片真正画进贴图的那块」完全重合。
+		// 关键：texWidth / texHeight 是<b>像素</b>尺寸（已乘 pixelRatio），而 PAD_LEFT / panelWidth / 46 是逻辑单位，
+		// 两者直接相除会把 uv 整体缩掉 pixelRatio 倍（品红实测就是玻璃被贴到卡片右边去了）。
+		// uv 只和比例有关，一律用逻辑尺寸算。
+		int logicW = panelWidth + PAD_LEFT * 2;
+		int logicH = 46 + PAD_TOP + PAD_BOTTOM;
+		// 卡片在贴图里的逻辑矩形：[PAD_LEFT, PAD_LEFT + panelWidth*scale] × [PAD_TOP, PAD_TOP + 46*scale]
+		float u0 = PAD_LEFT / (float) logicW;
+		float u1 = (PAD_LEFT + panelWidth * bodyScale) / (float) logicW;
+		float vTop = 1.0F - PAD_TOP / (float) logicH;
+		float vBottom = 1.0F - (PAD_TOP + 46.0F * bodyScale) / (float) logicH;
+		// 面板顶点自己把 u=1 摆在局部 left、u=0 摆在局部 right；v=1 摆在局部 top、v=0 摆在 bottom。
+		// 反算就是下面两行：u 越大越靠 left，v 越大越靠 top。
+		float bodyLeft = right - u1 * (right - left);
+		float bodyRight = right - u0 * (right - left);
+		float bodyTop = bottom + vTop * (top - bottom);
+		float bodyBottom = bottom + vBottom * (top - bottom);
+		// 圆角按卡片自身的比例算：nvg 里是 6*scale 对 46*scale 高，比值恒为 6/46。
+		HudBackdropBlur.drawGlassQuad(bodyLeft, bodyTop, bodyRight, bodyBottom,
+				(bodyTop - bodyBottom) * (6.0F / 46.0F), -0.002F,
+				HudBackdropBlur.getWorldBlurTexture(), entry.renderAlpha);
+
+		// 再贴面板自己的内容（背景色、头像、血条、文字）。
+		GlStateManager.color(1.0F, 1.0F, 1.0F, entry.renderAlpha / entry.bakedAlpha);
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, entry.framebuffer.texture());
 		GL11.glBegin(GL11.GL_QUADS);
 		GL11.glTexCoord2f(1.0F, 1.0F); GL11.glVertex3d(left, top, 0.0D);
 		GL11.glTexCoord2f(0.0F, 1.0F); GL11.glVertex3d(right, top, 0.0D);
@@ -825,6 +871,9 @@ public class TargetInfoMod extends HUDMod {
 		int oldWidth = this.getWidth();
 		int oldHeight = this.getHeight();
 
+		// 这里是我们自己 bind 的离屏 FBO：期间 drawBackground 会把 (PAD_LEFT, PAD_TOP) 这套固定 HUD 坐标
+		// 登记成下一帧的主屏模糊矩形，屏幕上就会凭空出现一块停在旧 2D 位置的模糊。标记离屏即可屏蔽。
+		ScreenAnimation.beginOffscreen();
 		NanoVGGL2.nvgluBindFramebuffer(context, entry.framebuffer);
 		GL11.glViewport(0, 0, textureWidth, textureHeight);
 		GL11.glClearColor(0.0F, 0.0F, 0.0F, 0.0F);
@@ -842,6 +891,9 @@ public class TargetInfoMod extends HUDMod {
 		// 别的客户端（比如热注入进来的外挂）改了 GL 状态时，这里随时可能抛异常。
 		// 不管怎样都要把 FBO 解绑、视口和 HUD 坐标恢复回去，不然整个渲染就废了。
 		try {
+			// 面板是贴在世界里的「玻璃」：背景填充降到 72%，背后那块模糊才能透出来。
+			// 只在这一段烘焙期间生效，普通 2D HUD 面板仍然是 100%。
+			HUDMod.backdropAlphaScale = GLASS_FILL_ALPHA;
 			NanoVG.nvgBeginFrame(context, panelWidth + PAD_LEFT * 2, 46 + PAD_TOP + PAD_BOTTOM, pixelRatioF);
 			NanoVG.nvgGlobalAlpha(context, entry.bakedAlpha);
 			drawPanelContent(entry, panelWidth);
@@ -851,6 +903,8 @@ public class TargetInfoMod extends HUDMod {
 			drawn = false;
 			reportRenderError(t);
 		} finally {
+			HUDMod.backdropAlphaScale = 1.0F;
+			ScreenAnimation.endOffscreen();
 			GL11.glPopAttrib();
 
 			this.setX(oldX);
@@ -893,7 +947,7 @@ public class TargetInfoMod extends HUDMod {
 	private String getTextureSignature(TargetEntry entry, int panelWidth) {
 
 		Option theme = GlobalSettingsMod.getInstance().getModThemeSetting().getOption();
-		AccentColor currentColor = Soar.getInstance().getColorManager().getCurrentColor();
+		AccentColor currentColor = Soar.getInstance().getColorManager().getHudColor();
 
 		return panelWidth + "|" + entry.name + "|" + (entry.head == null ? "null" : entry.head.toString()) + "|"
 				+ Math.round(entry.healthAnimation.getValue() * 100.0F) + "|"
@@ -1001,23 +1055,29 @@ public class TargetInfoMod extends HUDMod {
 			return false;
 		}
 
-		NanoVGGL2.nvgluBindFramebuffer(context, graffiti.framebuffer);
-		GL11.glViewport(0, 0, 768, 480);
-		GL11.glClearColor(0.0F, 0.0F, 0.0F, 0.0F);
-		GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+		ScreenAnimation.beginOffscreen();
 
-		GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
-		NanoVG.nvgBeginFrame(context, 256.0F, 160.0F, 3.0F);
+		try {
+			NanoVGGL2.nvgluBindFramebuffer(context, graffiti.framebuffer);
+			GL11.glViewport(0, 0, 768, 480);
+			GL11.glClearColor(0.0F, 0.0F, 0.0F, 0.0F);
+			GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
 
-		NVGPaint paint = NVGPaint.create();
-		NanoVG.nvgImagePattern(context, 0.0F, 0.0F, 256.0F, 160.0F, 0.0F, image, 1.0F, paint);
-		NanoVG.nvgBeginPath(context);
-		NanoVG.nvgRect(context, 0.0F, 0.0F, 256.0F, 160.0F);
-		NanoVG.nvgFillPaint(context, paint);
-		NanoVG.nvgFill(context);
+			GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
+			NanoVG.nvgBeginFrame(context, 256.0F, 160.0F, 3.0F);
 
-		NanoVG.nvgEndFrame(context);
-		GL11.glPopAttrib();
+			NVGPaint paint = NVGPaint.create();
+			NanoVG.nvgImagePattern(context, 0.0F, 0.0F, 256.0F, 160.0F, 0.0F, image, 1.0F, paint);
+			NanoVG.nvgBeginPath(context);
+			NanoVG.nvgRect(context, 0.0F, 0.0F, 256.0F, 160.0F);
+			NanoVG.nvgFillPaint(context, paint);
+			NanoVG.nvgFill(context);
+
+			NanoVG.nvgEndFrame(context);
+			GL11.glPopAttrib();
+		} finally {
+			ScreenAnimation.endOffscreen();
+		}
 
 		mc.getFramebuffer().bindFramebuffer(true);
 		GL11.glViewport(0, 0, mc.displayWidth, mc.displayHeight);

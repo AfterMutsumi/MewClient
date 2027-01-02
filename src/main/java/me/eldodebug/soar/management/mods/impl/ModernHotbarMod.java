@@ -114,7 +114,7 @@ int itemY = l - 4;
 		
 		ScaledResolution sr = new ScaledResolution(mc);
 		Option option = designSetting.getOption();
-		AccentColor currentColor = Soar.getInstance().getColorManager().getCurrentColor();
+		AccentColor currentColor = Soar.getInstance().getColorManager().getHudColor();
 		
         if (mc.getRenderViewEntity() instanceof EntityPlayer) {
         	
@@ -218,7 +218,8 @@ int itemY = l - 4;
 			lineFill = new Color(255, 255, 255, 228);
 		} else {
 			lineBg = new Color(10, 12, 16, 150);
-			lineFill = new Color(142, 226, 168, 235);
+			// 原来是硬编码的绿色，和 HUD 主题色不一致；改成跟随 HUD 主题色。
+			lineFill = ColorUtils.applyAlpha(currentColor.getColor1(), 235);
 		}
 		nvg.drawRoundedRect(lineX, lineY, lineW, lineH, lineH / 2.0F, lineBg);
 		if(progress > 0.001F) {

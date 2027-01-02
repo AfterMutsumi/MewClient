@@ -5,8 +5,10 @@ import java.awt.Color;
 import me.eldodebug.soar.Soar;
 import me.eldodebug.soar.gui.mainmenu.GuiSoarMainMenu;
 import me.eldodebug.soar.gui.mainmenu.MainMenuScene;
+import me.eldodebug.soar.gui.style.IslandUi;
 import me.eldodebug.soar.management.nanovg.NanoVGManager;
 import me.eldodebug.soar.management.nanovg.font.Fonts;
+import me.eldodebug.soar.management.nanovg.font.MaterialIcons;
 import me.eldodebug.soar.utils.TimerUtils;
 import me.eldodebug.soar.utils.animation.normal.Animation;
 import me.eldodebug.soar.utils.animation.normal.Direction;
@@ -57,9 +59,8 @@ public class WelcomeMessageScene extends MainMenuScene {
 			}
 			
 			nvg.setupAndDraw(() -> {
-				nvg.drawCenteredText(message, sr.getScaledWidth() / 2, 
-						(sr.getScaledHeight() / 2) - (nvg.getTextHeight(message, 26, Fonts.REGULAR) / 2), 
-						new Color(255, 255, 255, (int) (fadeAnimation.getValueFloat() * 255)), 26, Fonts.REGULAR);
+				String glyph = step == 0 ? MaterialIcons.ROCKET : MaterialIcons.TUNE;
+				IslandUi.messageCapsule(nvg, sr.getScaledWidth(), sr.getScaledHeight(), message, fadeAnimation.getValueFloat(), glyph, false);
 			});
 			
 			if(timer.delay(5000) && fadeAnimation.getDirection().equals(Direction.FORWARDS)) {

@@ -12,6 +12,9 @@ import org.lwjgl.opengl.GL11;
 
 import me.eldodebug.soar.Soar;
 import me.eldodebug.soar.management.mods.HudBottomLayout;
+import me.eldodebug.soar.management.mods.HUDMod;
+import me.eldodebug.soar.management.event.Event;
+import net.minecraft.client.gui.GuiNewChat;
 import me.eldodebug.soar.gui.GuiEditHUD;
 import me.eldodebug.soar.gui.modmenu.GuiModMenu;
 import me.eldodebug.soar.injection.interfaces.IMixinGuiIngame;
@@ -94,6 +97,28 @@ public abstract class MixinGuiIngame implements IMixinGuiIngame {
 		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 		GlStateManager.disableLighting();
 		GlStateManager.disableFog();
+
+		// 混合 + alpha test 一起拉回原版 GUI 契约，否则会漏到同一帧后面画的界面里。
+		//
+		// 原版 renderGameOverlay 开头 enableBlend()、结尾 enableAlpha()，就是在向
+		// currentScreen.drawScreen 交付「混合开、alpha test 开」这两个前提；
+		// EntityRenderer.updateCameraAndRender 的顺序也保证 HUD 先于界面绘制。
+		// 本客户端在 TAIL 插了 EventRender2D，NanoVG 收尾是裸 GL11.glDisable(GL_ALPHA_TEST)，
+		// HUD 模组里也有 GlStateManager.disableBlend() 收尾（ModernHotbarMod / MinimapMod 等），
+		// 裸 GL 绕过缓存后，缓存的 enableAlpha()/enableBlend() 会被短路成空操作。
+		// 表现就是 GuiScreenBook：book.png 透明区 RGB 全白、alpha=0，混合或 alpha test
+		// 任一被关掉都按不透明写屏，整块书皮变白矩形。
+		// raw 与 GlStateManager 两边都写：raw 保证实际状态，GlStateManager 保证缓存不再骗人。
+		GL11.glEnable(GL11.GL_BLEND);
+		GlStateManager.enableBlend();
+		GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+		GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+
+		GL11.glEnable(GL11.GL_ALPHA_TEST);
+		GL11.glAlphaFunc(GL11.GL_GREATER, 0.1F);
+		GlStateManager.enableAlpha();
+		GlStateManager.alphaFunc(GL11.GL_GREATER, 0.1F);
+		GlStateManager.enableTexture2D();
 	}
 
 	@Inject(method = "renderGameOverlay", at = @At("TAIL"))
@@ -107,16 +132,59 @@ public abstract class MixinGuiIngame implements IMixinGuiIngame {
 			HudBottomLayout.resolve();
 			HudBackdropBlur.prepare();
 			NanoVGManager hudNvg = Soar.getInstance().getNanoVGManager();
+			EventRender2D render2D = new EventRender2D(partialTicks);
+			// 聊天栏也被编进了 HUD 层级：先画层级低于聊天栏的监听器，提交掉 NanoVG 批次，
+			// 再按原版状态画聊天栏，最后画比聊天栏更高的监听器，这样就实现了「聊天栏上下层」。
 			hudNvg.beginBatch();
 			try {
-				new EventRender2D(partialTicks).call();
+				Event.callRender2DLayer(render2D, HUDMod.chatLayer, true);
+				hudNvg.flushBatch();
+				drawDeferredChat();
+				Event.callRender2DLayer(render2D, HUDMod.chatLayer, false);
 			} finally {
 				hudNvg.endBatch();
 			}
 			if(!(mc.currentScreen instanceof GuiModMenu)) {
 				new EventRenderNotification().call();
 			}
+		} else {
+			// 自定义 HUD 不画时（F3 / HUD 编辑界面），被拦下的原版聊天栏仍要照常画出来。
+			drawDeferredChat();
 		}
+
+		// HUD 全部画完后再收一次：各模组自己的 finally/收尾不一定干净，这里统一兜底，
+		// 保证同帧后面的 GuiScreen.drawScreen 拿到的是「混合开、混合模式 770/771、白色、有贴图」。
+		resetHudGlState();
+	}
+	
+	private static boolean chatDeferred;
+	private static int chatDeferredCounter;
+
+	/**
+	 * 原版 renderGameOverlay 里画聊天栏的那次 drawChat 先拦下来：聊天栏要按 HUD 层级顺序在 HUD 之间画，
+	 * 不能固定画在自定义 HUD 之前（那样 HUD 会一直挡住它）。
+	 */
+	@Redirect(method = "renderGameOverlay", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiNewChat;drawChat(I)V"))
+	public void deferChatDraw(GuiNewChat chat, int updateCounter) {
+		chatDeferred = true;
+		chatDeferredCounter = updateCounter;
+	}
+
+	/** 按原版 drawChat 调用点相同的 GL 准备（混合/关 alpha test/translate 0,(height-48),0）画被延后的聊天栏。 */
+	private void drawDeferredChat() {
+		if(!chatDeferred) {
+			return;
+		}
+		chatDeferred = false;
+		ScaledResolution sr = new ScaledResolution(mc);
+		GlStateManager.enableBlend();
+		GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+		GlStateManager.disableAlpha();
+		GlStateManager.pushMatrix();
+		GlStateManager.translate(0.0F, (float)(sr.getScaledHeight() - 48), 0.0F);
+		mc.ingameGUI.getChatGUI().drawChat(chatDeferredCounter);
+		GlStateManager.popMatrix();
+		GlStateManager.enableAlpha();
 	}
 	
     @Redirect(method = "renderPlayerStats", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiIngame;drawTexturedModalRect(IIIIII)V"))

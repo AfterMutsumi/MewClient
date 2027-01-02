@@ -48,10 +48,10 @@ public class ModManager {
 		mods.add(new DamageParticlesMod());
 		mods.add(new DamageTiltMod());
 		mods.add(new DamageTintMod());
-		mods.add(new DangoIslandMod());
-		mods.add(new DangoSongCardMod());
+		mods.add(new MewIslandMod());
 		mods.add(new DayCounterMod());
-		mods.add(new DiscordRPCMod());
+		// 已下线：开启后会启动 Discord IPC 线程并直接崩溃，注册处注释掉，存档里的旧开关不会被读取。
+		// mods.add(new DiscordRPCMod());
 		mods.add(new EntityCullingMod());
 		mods.add(new FarCameraMod());
 		mods.add(new FovModifierMod());
@@ -95,8 +95,9 @@ public class ModManager {
 		mods.add(new ModernHotbarMod());
 		mods.add(new MotionBlurMod());
 		mods.add(new MouseStrokesMod());
-		mods.add(new MusicInfoMod());
-		mods.add(new NameDisplayMod());
+		// 已整合/由其他模组覆盖：mods.add(new MusicInfoMod());
+		// 死模块：没有 onRender2D，SimpleHUDMod.draw() 永远不会被调用，开着也不显示任何东西，已下线。
+		// mods.add(new NameDisplayMod());
 		mods.add(new NameProtectMod());
 		mods.add(new NametagMod());
 		mods.add(new NametagsMod());
@@ -104,7 +105,8 @@ public class ModManager {
 		mods.add(new OldAnimationsMod());
 		mods.add(new OverlayEditorMod());
 		mods.add(new PackDisplayMod());
-		mods.add(new ParticleCustomizerMod());
+		// 已整合/由其他模组覆盖：mods.add(new ParticleCustomizerMod());
+		mods.add(new ParticleControlMod());
 		mods.add(new PingDisplayMod());
 		mods.add(new PitchDisplayMod());
 		mods.add(new PlayerCounterMod());
@@ -113,7 +115,7 @@ public class ModManager {
 		mods.add(new PlayerPredicatorMod());
 		mods.add(new PlayerTrailMod());
 		mods.add(new PlayTimeDisplayMod());
-		mods.add(new PotionCounterMod());
+		// 已整合/由其他模组覆盖：mods.add(new PotionCounterMod());
 		mods.add(new PotionStatusMod());
 		mods.add(new ProjectileTrailMod());
 		mods.add(new QuickSwitchMod());
@@ -121,7 +123,8 @@ public class ModManager {
 		mods.add(new ReachCirclesMod());
 		mods.add(new ReachDisplayMod());
 		mods.add(new RearviewMod());
-		mods.add(new ScoreboardMod());
+		// 删除自定义计分板：不再注册 ScoreboardMod，原版计分板恢复显示
+		// mods.add(new ScoreboardMod());
 		mods.add(new ScriptHudMod());
 		mods.add(new ServerIPDisplayMod());
 		mods.add(new SessionInfoMod());

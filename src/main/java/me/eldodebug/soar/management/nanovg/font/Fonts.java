@@ -24,7 +24,12 @@ public class Fonts {
 	 */
 	public static final Font MATERIAL = new Font("material", new ResourceLocation(PATH + "MaterialSymbolsRounded.ttf"));
 
+	// Fracture UI display face (Chakra Petch, SIL Open Font License 1.1)
+	public static final Font CHAKRA_MEDIUM = new Font("chakra-medium", new ResourceLocation(PATH + "ChakraPetch-Medium.ttf"));
+	public static final Font CHAKRA_SEMIBOLD = new Font("chakra-semibold", new ResourceLocation(PATH + "ChakraPetch-SemiBold.ttf"));
+	public static final Font CHAKRA_BOLD = new Font("chakra-bold", new ResourceLocation(PATH + "ChakraPetch-Bold.ttf"));
+
 	public static ArrayList<Font> getFonts() {
-		return new ArrayList<Font>(Arrays.asList(MEDIUM, DEMIBOLD, REGULAR, ICON, MATERIAL));
+		return new ArrayList<Font>(Arrays.asList(MEDIUM, DEMIBOLD, REGULAR, ICON, MATERIAL, CHAKRA_MEDIUM, CHAKRA_SEMIBOLD, CHAKRA_BOLD));
 	}
 }

@@ -123,11 +123,18 @@ public class CompTextBoxBase extends Comp {
 	
 	private void writeText(String text) {
 		
+		// 剪贴板里是图片/视频/文件时，getStringFromClipboard() 返回 null，
+		// 直接往下走会在 ChatAllowedCharacters.filterAllowedCharacters(null) 抛 NPE 崩掉客户端。
+		if(text == null) {
+			return;
+		}
+		
 		String s = "";
 		String s1 = ChatAllowedCharacters.filterAllowedCharacters(text);
 		int min = Math.min(this.cursorPosition, this.selectionEnd);
 		int max = Math.max(this.cursorPosition, this.selectionEnd);
-		int len = this.maxStringLength - this.text.length() - (min - max);
+		// 剩余可写长度不能为负：长度上限被调小或 setText 超限时，负数会让下面的 substring 越界。
+		int len = Math.max(0, this.maxStringLength - this.text.length() - (min - max));
 		int l;
 		
 		if(this.text.length() > 0) {

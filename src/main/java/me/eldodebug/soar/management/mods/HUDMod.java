@@ -12,8 +12,8 @@ import me.eldodebug.soar.management.mods.impl.GlobalSettingsMod;
 import me.eldodebug.soar.management.mods.settings.impl.ComboSetting;
 import me.eldodebug.soar.management.mods.settings.impl.combo.Option;
 import me.eldodebug.soar.management.nanovg.NanoVGManager;
-import me.eldodebug.soar.management.nanovg.font.Font;
 import me.eldodebug.soar.utils.render.blur.HudBackdropBlur;
+import me.eldodebug.soar.management.nanovg.font.Font;
 import me.eldodebug.soar.utils.ColorUtils;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.util.ResourceLocation;
@@ -21,6 +21,21 @@ import net.minecraft.util.ResourceLocation;
 public class HUDMod extends Mod implements HudLayerProvider {
 
 	private int hudLayer = 100;
+
+	/**
+	 * 世界空间 HUD 背景的整体透明度系数，1.0 表示原样。
+	 *
+	 * <p>只作用于 {@link #drawBackground} 的面板填充色，不影响文字和图标。
+	 * 由外部（世界空间面板）赋值，用来让面板半透明、露出背后的模糊。</p>
+	 */
+	public static float backdropAlphaScale = 1.0F;
+
+	/**
+	 * 聊天栏在「HUD 层级」列表里的排序值：比它小的 HUD 画在聊天栏下面（会被聊天栏盖住），
+	 * 比它大的画在聊天栏上面。默认 100000 高于所有 HUD，所以默认不会再被 HUD 挡住；
+	 * 玩家可在 HUD 编辑界面右侧的层级列表里上下调整。
+	 */
+	public static int chatLayer = 100000;
 
 	private int x, y, draggingX, draggingY, width, height;
 	private float scale;
@@ -58,8 +73,6 @@ public class HUDMod extends Mod implements HudLayerProvider {
 	 */
 	private static final int ANCHOR_SNAP = 2;
 
-	private static final Color BG_DARK = new Color(0, 0, 0, 100);
-	private static final Color BG_LIGHT = new Color(240, 240, 240, 220);
 
 	private boolean anchorRight, anchorBottom;
 
@@ -229,7 +242,7 @@ public class HUDMod extends Mod implements HudLayerProvider {
 		Soar instance = Soar.getInstance();
 		NanoVGManager nvg = instance.getNanoVGManager();
 		ColorManager colorManager = instance.getColorManager();
-		AccentColor currentColor = colorManager.getCurrentColor();
+		AccentColor currentColor = colorManager.getHudColor();
 		ComboSetting setting = GlobalSettingsMod.getInstance().getModThemeSetting();
 		Option theme = setting.getOption();
 		
@@ -242,11 +255,19 @@ public class HUDMod extends Mod implements HudLayerProvider {
 		boolean isShadow = theme.getTranslate().equals(TranslateText.SHADOW);
 		boolean isDark = theme.getTranslate().equals(TranslateText.DARK);
 		boolean isLight = theme.getTranslate().equals(TranslateText.LIGHT);
-		
+
+		// 背景填充的 alpha：用户选的 alpha 等比缩放原来的固定值，再乘全局系数。
+		// 只缩放填充，文字/图标颜色走 getFontColor，不受影响。
+		float fillAlphaScale = (currentColor.getColor1().getAlpha() / 255F) * backdropAlphaScale;
+		int vanillaFillAlpha = backdropFillAlpha(100, fillAlphaScale);
+		// 原彩色主题底色是 220，几乎不透；所有主题现在都叠背景模糊，底色降到 168 才看得出模糊。
+		int solidFillAlpha = backdropFillAlpha(168, fillAlphaScale);
+
 		float lastWidth = width * scale;
 		float lastHeight = height * scale;
 		float x = this.x + (addX * scale);
 		float y = this.y + (addY * scale);
+
 		
 		if(isNormal || isVanilla || isShadow || isDark || isLight) {
 			nvg.drawShadow(x, y, lastWidth, lastHeight, radius);
@@ -264,19 +285,23 @@ public class HUDMod extends Mod implements HudLayerProvider {
 			nvg.drawGradientOutlineRoundedRect(x - 1, y - 1, lastWidth + 2, lastHeight + 2, radius + 1, 1.5F, currentColor.getColor1(), currentColor.getColor2());
 		}
 		
-		if(isVanilla) {
-			HudBackdropBlur.request(x, y, lastWidth, lastHeight, radius);
-		}
+		// 所有主题都登记背景模糊：以前只有「原版」主题登记，切到其他主题模糊就失效了。
+		HudBackdropBlur.request(x, y, lastWidth, lastHeight, radius);
 
 		if(isVanilla || isVanillaGlow || isOutline || isOutlineGlow) {
-			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, radius, BG_DARK);
+			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, radius, new Color(0, 0, 0, vanillaFillAlpha));
 		}else if(isNormal || isGlow) {
-			nvg.drawGradientRoundedRect(x, y, lastWidth, lastHeight, radius, ColorUtils.applyAlpha(currentColor.getColor1(), 220), ColorUtils.applyAlpha(currentColor.getColor2(), 220));
+			nvg.drawGradientRoundedRect(x, y, lastWidth, lastHeight, radius, ColorUtils.applyAlpha(currentColor.getColor1(), solidFillAlpha), ColorUtils.applyAlpha(currentColor.getColor2(), solidFillAlpha));
 		} else if(isLight) {
-			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, radius, BG_LIGHT);
+			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, radius, new Color(240, 240, 240, solidFillAlpha));
 		} else if(isDark) {
-			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, radius, new Color(20, 20, 20, 220));
+			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, radius, new Color(20, 20, 20, solidFillAlpha));
 		}
+	}
+
+	/** 把固定的背景 alpha 按系数缩放并夹在合法范围。 */
+	private static int backdropFillAlpha(int baseAlpha, float scale) {
+		return Math.max(0, Math.min(255, Math.round(baseAlpha * Math.max(0F, scale))));
 	}
 	
 	public void drawBackground(float width, float height) {
@@ -318,6 +343,19 @@ public class HUDMod extends Mod implements HudLayerProvider {
 		nvg.drawCenteredText(text, x + (addX * scale), y + (addY * scale), color, lastSize, font);
 	}
 	
+	/** 按字形墨迹盒水平+垂直居中的版本：按键字母、数字这类字符用它能真正落在格子的正中央。 */
+	public void drawCenteredTextMid(String text, float addX, float addY, float size, Font font, Color color) {
+		
+		NanoVGManager nvg = Soar.getInstance().getNanoVGManager();
+		float lastSize = size * scale;
+		
+		nvg.drawCenteredTextMid(text, x + (addX * scale), y + (addY * scale), color, lastSize, font);
+	}
+	
+	public void drawCenteredTextMid(String text, float addX, float addY, float size, Font font) {
+		drawCenteredTextMid(text, addX, addY, size, font, getFontColor());
+	}
+	
 	public void drawCenteredText(String text, float addX, float addY, float size, Font font) {
 		drawCenteredText(text, addX, addY, size, font, getFontColor());
 	}
@@ -333,12 +371,11 @@ public class HUDMod extends Mod implements HudLayerProvider {
 		
 		ComboSetting setting = GlobalSettingsMod.getInstance().getModThemeSetting();
 		Option theme = setting.getOption();
-		
 		boolean isDark = theme.getTranslate().equals(TranslateText.DARK);
 		boolean isLight = theme.getTranslate().equals(TranslateText.LIGHT);
 		
 		if(isDark || isLight) {
-			return Soar.getInstance().getColorManager().getCurrentColor().getInterpolateColor(alpha);
+			return Soar.getInstance().getColorManager().getHudColor().getInterpolateColor(alpha);
 		}
 		
 		return new Color(255, 255, 255, alpha);
@@ -347,7 +384,7 @@ public class HUDMod extends Mod implements HudLayerProvider {
 	public Color getFontColor() {
 		return getFontColor(255);
 	}
-	
+
 	public boolean isEditing() {
 		return mc.currentScreen instanceof GuiEditHUD;
 	}
@@ -626,6 +663,9 @@ public class HUDMod extends Mod implements HudLayerProvider {
 		lastRightGap = Integer.MIN_VALUE;
 		lastBottomGap = Integer.MIN_VALUE;
 	}
+
+	public float getRenderX() { return x; }
+	public float getRenderY() { return y; }
 
 	public float getScale() {
 		return scale;

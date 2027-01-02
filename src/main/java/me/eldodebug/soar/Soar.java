@@ -60,7 +60,9 @@ public class Soar {
 	
 	public Soar() {
 		name = "Mew Client";
-		version = "1.8.9";
+		// B1.0：这不是 Minecraft 版本号，是客户端自己的版本。
+		// 1.8.9 只用于 FileManager 的临时文件名，和这里的展示版本无关。
+		version = "B1.0";
 	}
 	
 	public void start() {

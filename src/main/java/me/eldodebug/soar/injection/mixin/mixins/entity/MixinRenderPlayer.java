@@ -11,6 +11,7 @@ import me.eldodebug.soar.injection.interfaces.IMixinEntityPlayer;
 import me.eldodebug.soar.injection.interfaces.IMixinRenderPlayer;
 import me.eldodebug.soar.management.event.impl.EventRenderPlayer;
 import me.eldodebug.soar.management.mods.impl.Skin3DMod;
+import me.eldodebug.soar.management.mods.impl.skin3d.render.CustomizableModelPart;
 import me.eldodebug.soar.management.mods.impl.skin3d.layers.BodyLayerFeatureRenderer;
 import me.eldodebug.soar.management.mods.impl.skin3d.layers.HeadLayerFeatureRenderer;
 import me.eldodebug.soar.management.mods.impl.waveycapes.layers.CustomCapeRenderLayer;
@@ -101,7 +102,19 @@ public abstract class MixinRenderPlayer  extends RendererLivingEntity<AbstractCl
         ModelPlayer modelplayer = (ModelPlayer) getMainModel();
         float pixelScaling = Skin3DMod.getInstance().getBaseVoxelSize();
         
-        if(settings.getSkinLayers() == null && !setupModel(player, settings)) {
+        // 手臂层只在皮肤纹理已经上传完时才能烘出来。新建世界 / 刚进服务器那一刻皮肤正在下载，
+        // setup3dLayers 会返回 false 且数组仍是 null；以前这里不看返回值直接下标取值，
+        // 于是「新建世界有概率崩」—— 其实就是皮肤没就绪时的空指针。
+        CustomizableModelPart[] layers = settings.getSkinLayers();
+
+        if(layers == null) {
+            if(!setupModel(player, settings)) {
+                return;
+            }
+            layers = settings.getSkinLayers();
+        }
+
+        if(layers == null || layerId < 0 || layerId >= layers.length || layers[layerId] == null) {
             return;
         }
         
@@ -111,25 +124,25 @@ public abstract class MixinRenderPlayer  extends RendererLivingEntity<AbstractCl
         GlStateManager.scale(pixelScaling, pixelScaling, pixelScaling);
         
         if(!smallArms) {
-            settings.getSkinLayers()[layerId].x = -0.998f*16f;
+            layers[layerId].x = -0.998f*16f;
         } else {
-            settings.getSkinLayers()[layerId].x = -0.499f*16;
+            layers[layerId].x = -0.499f*16;
         }
         
-        settings.getSkinLayers()[layerId].render(false);
+        layers[layerId].render(false);
         
         GlStateManager.popMatrix();
     }
     
+    // 必须把 setup3dLayers 的真实结果带出去：它会在皮肤纹理还没上传完 / 尺寸不合法时返回 false，
+    // 那时数组根本没被赋值。无条件 return true 会让调用方以为已经就绪，接着就下标取到 null。
     private boolean setupModel(AbstractClientPlayer abstractClientPlayerEntity, IMixinEntityPlayer settings) {
         
         if(!SkinUtils.hasCustomSkin(abstractClientPlayerEntity)) {
             return false;
         }
         
-        SkinUtils.setup3dLayers(abstractClientPlayerEntity, settings, smallArms, null);
-        
-        return true;
+        return SkinUtils.setup3dLayers(abstractClientPlayerEntity, settings, smallArms, null);
     }
     
     @Redirect(method = "renderRightArm", at = @At(value = "FIELD", target = "Lnet/minecraft/client/model/ModelPlayer;isSneak:Z", ordinal = 0))

@@ -128,7 +128,7 @@ public class TargetIndicatorMod extends Mod {
 			return;
 		}
 
-		AccentColor currentColor = Soar.getInstance().getColorManager().getCurrentColor();
+		AccentColor currentColor = Soar.getInstance().getColorManager().getHudColor();
 		Color base = customColorSetting.isToggled()
 				? ColorUtils.applyAlpha(colorSetting.getColor(), 255)
 				: currentColor.getInterpolateColor();

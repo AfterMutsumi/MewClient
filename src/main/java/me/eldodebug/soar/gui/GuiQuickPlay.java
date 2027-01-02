@@ -27,9 +27,16 @@ public class GuiQuickPlay extends GuiScreen {
 
 	private Scroll scroll = new Scroll();
 	
-	private Animation introAnimation;
+	// 就地初始化，不能只在 initGui() 里 new：外部注入的客户端可能直接换掉 currentScreen
+	// 而不经过 initGui，此时第一次 drawScreen 读到 null，getValue() 直接空指针崩端。
+	private Animation introAnimation = new EaseBackIn(320, 1.0F, 2.0F);
 	private ScreenAnimation screenAnimation = new ScreenAnimation();
-	private Animation sceneChangeAnimation;
+	// 同上：注入类可能绕过 initGui，这里就地建好；下面的实例初始化块把 value 设成 1（表示没有切页动画在跑）。
+	private Animation sceneChangeAnimation = new SmoothStepAnimation(260, 1.0);
+
+	{
+		sceneChangeAnimation.setValue(1.0);
+	}
 	
 	private QuickPlay currentQuickPlay;
 	private int x, y, width, height;

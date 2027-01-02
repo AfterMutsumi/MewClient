@@ -106,7 +106,9 @@ public class GuiModMenu extends GuiScreen {
 	// 再加偏移反而会把标题压到图标下面去，所以归零。
 	private static final float TITLE_TEXT_INK_NUDGE = 0.0F;
 
-	private Animation introAnimation;
+	// 就地初始化，不能只在 initGui() 里 new：外部注入的客户端可能直接换掉 currentScreen
+	// 而不经过 initGui，此时第一次 drawScreen 读到 null，getValue() 直接空指针崩端。
+	private Animation introAnimation = new EaseBackIn(320, 1.0F, 2.0F);
 	private int x, y, width, height;
 	private int railWidth, headerHeight;
 	private int searchWidth;
@@ -407,6 +409,19 @@ categories.add(new ProfileCategory(this));
 		// 下面所有坐标读的都是同一份 screenX/screenY/displayScale。
 		updateScaleAnimation();
 
+		// 兜底：外部注入的客户端可能绕过 initGui 直接绘制，这里补建一次，不让它崩。
+		if(introAnimation == null) {
+			introAnimation = new EaseBackIn(320, 1.0F, 2.0F);
+			introAnimation.setDirection(Direction.FORWARDS);
+		}
+
+		// 同样兜底布局：没走过 initGui 时 x/y/width/height、screenX/screenY 全是 0，
+		// 直接画会得到一块零尺寸面板、鼠标映射也全错。这里补算一次。
+		if(!layoutInitialized) {
+			snapNextLayout = true;
+			updateLayout();
+		}
+
 		Soar instance = Soar.getInstance();
 		NanoVGManager nvg = instance.getNanoVGManager();
 
@@ -593,7 +608,7 @@ categories.add(new ProfileCategory(this));
 
 		if(badgeAlpha > 0.004F) {
 
-			String version = "Mew Client";
+			String version = "Mew Client " + Soar.getInstance().getVersion();
 			float versionWidth = nvg.getTextWidth(version, 9, Fonts.MEDIUM) + 22;
 			float badgeX = contentX + contentWidth - versionWidth - 24 + badgeDx;
 			float badgeH = 22F;

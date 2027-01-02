@@ -18,6 +18,7 @@ import me.eldodebug.soar.management.language.Language;
 import me.eldodebug.soar.management.mods.HUDMod;
 import me.eldodebug.soar.management.mods.Mod;
 import me.eldodebug.soar.management.mods.ModManager;
+import me.eldodebug.soar.management.mods.impl.MewIslandMod;
 import me.eldodebug.soar.management.mods.settings.Setting;
 import me.eldodebug.soar.management.mods.settings.impl.BooleanSetting;
 import me.eldodebug.soar.management.mods.settings.impl.ColorSetting;
@@ -28,6 +29,8 @@ import me.eldodebug.soar.management.mods.settings.impl.NumberSetting;
 import me.eldodebug.soar.management.mods.settings.impl.SoundSetting;
 import me.eldodebug.soar.management.mods.settings.impl.TextSetting;
 import me.eldodebug.soar.management.profile.mainmenu.BackgroundManager;
+import me.eldodebug.soar.management.profile.mainmenu.impl.Background;
+import me.eldodebug.soar.management.profile.mainmenu.impl.CustomBackground;
 import me.eldodebug.soar.utils.ColorUtils;
 import me.eldodebug.soar.utils.JsonUtils;
 import me.eldodebug.soar.utils.file.FileUtils;
@@ -115,8 +118,11 @@ public class ProfileManager {
 			
 			appJsonObject.addProperty("Accent Color", colorManager.getCurrentColor().getName());
 			appJsonObject.addProperty("Theme", colorManager.getTheme().getId());
-			appJsonObject.addProperty("Background", backgroundManager.getCurrentBackground().getId());
+			Background currentBg = backgroundManager.getCurrentBackground();
+			appJsonObject.addProperty("Background", currentBg.getId());
+			appJsonObject.addProperty("BackgroundFile", currentBg instanceof CustomBackground ? ((CustomBackground) currentBg).getImage().getName() : "");
 			appJsonObject.addProperty("Language", instance.getLanguageManager().getCurrentLanguage().getId());
+			appJsonObject.addProperty("ChatLayer", HUDMod.chatLayer);
 			
 			jsonObject.add("Appearance", appJsonObject);
 			
@@ -149,6 +155,10 @@ public class ProfileManager {
 					mJsonObject.addProperty("AnchorGapY", hMod.getAnchorGapY());
 					mJsonObject.addProperty("HotbarDocked", hMod.isHotbarDocked());
 					mJsonObject.addProperty("HotbarOffsetX", hMod.getHotbarOffsetX());
+					if(hMod instanceof MewIslandMod) {
+						float islandCx = ((MewIslandMod)hMod).getCenterAnchorFrac();
+						if(!Float.isNaN(islandCx)) mJsonObject.addProperty("MewIslandCenterX", islandCx);
+					}
 				}
 				
 				modJsonObject.add(m.getNameKey(), mJsonObject);
@@ -256,8 +266,10 @@ public class ProfileManager {
 			me.eldodebug.soar.integration.dango.DangoBridge.setCockpitLyricsLayer(savedLyricsLayer);
 			colorManager.setCurrentColor(colorManager.getColorByName(JsonUtils.getStringProperty(appJsonObject, "Accent Color", "Teal Love")));
 			colorManager.setTheme(Theme.getThemeById(JsonUtils.getIntProperty(appJsonObject, "Theme", Theme.LIGHT.getId())));
-			backgroundManager.setCurrentBackground(backgroundManager.getBackgroundById(JsonUtils.getIntProperty(appJsonObject, "Background", 0)));
+			Background restoredBg = backgroundManager.getBackgroundByFile(JsonUtils.getStringProperty(appJsonObject, "BackgroundFile", ""));
+			backgroundManager.setCurrentBackground(restoredBg != null ? restoredBg : backgroundManager.getBackgroundById(JsonUtils.getIntProperty(appJsonObject, "Background", 0)));
 			instance.getLanguageManager().setCurrentLanguage(Language.getLanguageById(JsonUtils.getStringProperty(appJsonObject, "Language", Language.ENGLISH.getId())));
+			HUDMod.chatLayer = JsonUtils.getIntProperty(appJsonObject, "ChatLayer", HUDMod.chatLayer);
 			
 			for(Mod m : modManager.getMods()) {
 				
@@ -303,6 +315,9 @@ public class ProfileManager {
 								JsonUtils.getIntProperty(mJsonObject, "AnchorGapY", 0));
 						hMod.restoreHotbarDock(JsonUtils.getBooleanProperty(mJsonObject, "HotbarDocked", false),
 								JsonUtils.getIntProperty(mJsonObject, "HotbarOffsetX", 0));
+						if(hMod instanceof MewIslandMod && mJsonObject.has("MewIslandCenterX")) {
+							((MewIslandMod)hMod).setCenterAnchorFrac(JsonUtils.getFloatProperty(mJsonObject, "MewIslandCenterX", 0.5F));
+						}
 					}
 					
 					if(modManager.getSettingsByMod(m) != null) {
@@ -316,7 +331,9 @@ public class ProfileManager {
 									
 									ColorSetting cSetting = (ColorSetting) s;
 									
-									cSetting.setColor(ColorUtils.getColorByInt(JsonUtils.getIntProperty(sJsonObject, s.getNameKey(), Color.RED.getRGB())));
+									// 缺省值必须是 setting 自己声明的默认色，不能硬编码 RED：
+									// 否则旧存档里还没有这个键的新增 ColorSetting（例如 HUD 主题色）会被读成红色。
+									cSetting.setColor(ColorUtils.getColorByInt(JsonUtils.getIntProperty(sJsonObject, s.getNameKey(), cSetting.getDefaultColor().getRGB())));
 								}
 								
 								if(s instanceof BooleanSetting) {

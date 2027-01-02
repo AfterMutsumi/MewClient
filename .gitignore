@@ -86,3 +86,29 @@ blur调用链说明.txt
 # 构建脚本本机配置与日志，不进仓库
 build-config.ini
 logs/
+
+
+# ---- 本机工作材料与大体积实验目录（2027-01-02 B1.0 归档时补充）----
+# Vulkan 实验树：3800+ 文件 / 约 1GB，绝不进库
+_vulkan_lab/
+ref_VulkanMod-LWJGL3-1.8.9/
+research/
+
+# 解包产物：每个都是 61MB 的整包 jar
+formal_full
+launchwrapper_full
+lwjgl_soar_full
+mc_full
+
+# 本机会话产物：PCL 备份、mixin 输出、无扩展名的 uptime 文件
+_pcl_backup_before_rename/
+.local/
+.mixin.out/
+,uptime,level,tags*
+
+# 交接与记录文档（个人工作材料，发布前不随源码进库）
+HANDOFF.md
+HANDOVER_T5_SOAR_VULKAN.md
+PROJECT-CARDS.md
+MEW-CLIENT-COMPARISON.md
+接手报告.md

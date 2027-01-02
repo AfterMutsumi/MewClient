@@ -5,10 +5,13 @@ import java.awt.Color;
 import me.eldodebug.soar.Soar;
 import me.eldodebug.soar.gui.mainmenu.GuiSoarMainMenu;
 import me.eldodebug.soar.gui.mainmenu.MainMenuScene;
+import me.eldodebug.soar.gui.style.IslandUi;
+import me.eldodebug.soar.gui.style.SpringAnim;
 import me.eldodebug.soar.management.color.AccentColor;
 import me.eldodebug.soar.management.color.Theme;
 import me.eldodebug.soar.management.nanovg.NanoVGManager;
 import me.eldodebug.soar.management.nanovg.font.Fonts;
+import me.eldodebug.soar.management.nanovg.font.MaterialIcons;
 import me.eldodebug.soar.utils.animation.normal.Animation;
 import me.eldodebug.soar.utils.animation.normal.Direction;
 import me.eldodebug.soar.utils.animation.normal.other.DecelerateAnimation;
@@ -23,6 +26,9 @@ public class ThemeSelectScene extends MainMenuScene {
 	private int x, y, width, height;
 	
 	private Animation fadeAnimation;
+	private SpringAnim nextHoverSpring = new SpringAnim();
+	private long animLastNanos;
+	private float frameDt = 0.016F;
 	private ScreenAlpha screenAlpha = new ScreenAlpha();
 	private Scroll scroll = new Scroll();
 	private Theme currentTheme = Theme.DARK;
@@ -35,6 +41,11 @@ public class ThemeSelectScene extends MainMenuScene {
 	public void drawScreen(int mouseX, int mouseY, float partialTicks) {
 		
 		ScaledResolution sr = new ScaledResolution(mc);
+		long animNow = System.nanoTime();
+		if(animLastNanos != 0L) {
+			frameDt = Math.min(0.1F, Math.max(0.00001F, (animNow - animLastNanos) / 1000000000F));
+		}
+		animLastNanos = animNow;
 		
 		width = 280;
 		height = 146;
@@ -49,43 +60,46 @@ public class ThemeSelectScene extends MainMenuScene {
 		
 		BlurUtils.drawBlurScreen(14);
 		
-		screenAlpha.wrap(() -> drawNanoVG(), fadeAnimation.getValueFloat());
+		screenAlpha.wrap(() -> drawNanoVG(mouseX, mouseY), fadeAnimation.getValueFloat());
 		
 		if(fadeAnimation.isDone(Direction.BACKWARDS)) {
 			this.setCurrentScene(this.getSceneByClass(AccentColorSelectScene.class));
 		}
 	}
 	
-	private void drawNanoVG() {
+	private void drawNanoVG(int mouseX, int mouseY) {
 		
 		Soar instance = Soar.getInstance();
 		NanoVGManager nvg = instance.getNanoVGManager();
 		AccentColor currentColor = instance.getColorManager().getCurrentColor();
+		Color accent = currentColor != null ? currentColor.getColor1() : IslandUi.FALLBACK_ACCENT;
 		
-		int offsetX = 0;
+		float offsetX = 0;
 		int index = 1;
 		
-		nvg.drawRoundedRect(x, y, width, height, 8, this.getBackgroundColor());
-		nvg.drawCenteredText("Choose a theme", x + (width / 2), y + 10, Color.WHITE, 16, Fonts.MEDIUM);
-		nvg.drawRect(x, y + 27, width, 1, Color.WHITE);
+		IslandUi.panel(nvg, x, y, width, height, 8F, 1F);
+		IslandUi.textCentered(nvg, "Choose a theme", x + width * 0.5F, y + 15F, IslandUi.INK, 9.4F, Fonts.DEMIBOLD);
+		nvg.drawRoundedRect(x + 14F, y + 26F, width - 28F, 0.8F, 0.4F, new Color(255, 255, 255, 20));
 		
 		scroll.onScroll();
 		scroll.onAnimation();
 		
 		nvg.save();
-		nvg.scissor(x, y + 27, width, height - 27);
+		nvg.scissor(x, y + 30, width, height - 34);
 		nvg.translate(scroll.getValue(), 0);
 		
 		for(Theme t : Theme.values()) {
 			
 			t.getAnimation().setAnimation(currentTheme.equals(t) ? 1.0F : 0.0F, 16);
+			float sel = t.getAnimation().getValue();
 			
-			drawModMenuExample(x + offsetX + 14, y + 42, t);
-			nvg.save();
-			nvg.setAlpha(t.getAnimation().getValue());
-			nvg.drawGradientOutlineRoundedRect(x + offsetX + 14, y + 42, 90, 56, 6, 1, currentColor.getColor1(), currentColor.getColor2());
-			nvg.restore();
-			nvg.drawCenteredText(t.getName(), x + offsetX + 14 + (90 / 2), y + 104, Color.WHITE, 9.5F, Fonts.REGULAR);
+			drawModMenuExample(x + offsetX + 14, y + 40, t);
+			if(sel > 0.01F) {
+				nvg.drawOutlineRoundedRect(x + offsetX + 14 - 1F, y + 40 - 1F, 92F, 58F, 12F, 1.8F, IslandUi.withAlpha(accent, Math.round(sel * 255F)));
+				nvg.drawCircle(x + offsetX + 14 + 90F - 8F, y + 40 + 8F, 4F, IslandUi.withAlpha(accent, Math.round(sel * 255F)));
+				IslandUi.glyph(nvg, MaterialIcons.CHECK, x + offsetX + 14 + 90F - 8F, y + 40 + 8F, IslandUi.withAlpha(Color.WHITE, Math.round(sel * 255F)), 6.4F);
+			}
+			IslandUi.textCentered(nvg, IslandUi.fit(nvg, t.getName(), 7.4F, Fonts.MEDIUM, 88F), x + offsetX + 14 + 45F, y + 105F, currentTheme.equals(t) ? IslandUi.INK : IslandUi.DIM, 7.4F, currentTheme.equals(t) ? Fonts.DEMIBOLD : Fonts.MEDIUM);
 			
 			offsetX+=102;
 			index++;
@@ -95,8 +109,10 @@ public class ThemeSelectScene extends MainMenuScene {
 		
 		nvg.restore();
 		
-		nvg.drawRoundedRect(x + width - 86, y + height - 26, 80, 20, 6, this.getBackgroundColor());
-		nvg.drawCenteredText("Next", x + width - 86 + (80 / 2), y + height - 20, Color.WHITE, 10, Fonts.REGULAR);
+		boolean hover = MouseUtils.isInside(mouseX, mouseY, x + width - 86, y + height - 26, 80, 20);
+		nextHoverSpring.update(hover ? 1F : 0F, 200F, 21F, frameDt);
+		IslandUi.primaryButton(nvg, x + width - 86, y + height - 26, 80, 20, nextHoverSpring.value, true, 1F);
+		IslandUi.textCentered(nvg, "Next", x + width - 86 + 40F, y + height - 16F, IslandUi.primaryInk(true), 8.0F, Fonts.DEMIBOLD);
 	}
 	
 	private void drawModMenuExample(float x, float y, Theme theme) {
@@ -107,15 +123,16 @@ public class ThemeSelectScene extends MainMenuScene {
 		float height = 56;
 		float offsetY = 0;
 		
-		nvg.drawRoundedRect(x, y, width, height, 6, theme.getNormalBackgroundColor());
-		nvg.drawRoundedRectVarying(x, y, 12, height, 6, 0, 6, 0, theme.getDarkBackgroundColor());
+		nvg.drawVerticalGradientRoundedRect(x, y, width, height, 6F, IslandUi.withAlpha(theme.getNormalBackgroundColor(), 242), IslandUi.withAlpha(theme.getNormalBackgroundColor(), 206));
+		nvg.drawOutlineRoundedRect(x + 0.5F, y + 0.5F, width - 1F, height - 1F, 6F, 1F, new Color(255, 255, 255, 26));
+		nvg.drawRoundedRectVarying(x + 1F, y + 1F, 6F, height - 2F, 5F, 0, 5F, 0, theme.getDarkBackgroundColor());
+		nvg.drawCircle(x + 4F, y + 14F, 1.5F, IslandUi.accent());
 		
 		for(int i = 0; i < 3; i++) {
-			
-			nvg.drawRoundedRect(x + (15), y + offsetY + (6), width - (20), 12, 2.5F, theme.getDarkBackgroundColor());
-			nvg.drawRoundedRect(x + (17), y + offsetY + (7.5F), 9, 9, 2, theme.getNormalBackgroundColor());
-			
-			offsetY+=16;
+			nvg.drawRoundedRect(x + 11F, y + offsetY + 8F, width - 16F, 10F, 5F, theme.getDarkBackgroundColor());
+			nvg.drawCircle(x + 16F, y + offsetY + 13F, 3F, theme.getNormalBackgroundColor());
+			nvg.drawRoundedRect(x + 22F, y + offsetY + 11.5F, 28F, 3F, 1.5F, theme.getNormalBackgroundColor());
+			offsetY+=15;
 		}
 	}
 	

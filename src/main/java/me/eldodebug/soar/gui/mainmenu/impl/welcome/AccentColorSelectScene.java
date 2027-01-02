@@ -5,11 +5,13 @@ import java.awt.Color;
 import me.eldodebug.soar.Soar;
 import me.eldodebug.soar.gui.mainmenu.GuiSoarMainMenu;
 import me.eldodebug.soar.gui.mainmenu.MainMenuScene;
+import me.eldodebug.soar.gui.style.IslandUi;
+import me.eldodebug.soar.gui.style.SpringAnim;
 import me.eldodebug.soar.management.color.AccentColor;
 import me.eldodebug.soar.management.color.ColorManager;
 import me.eldodebug.soar.management.nanovg.NanoVGManager;
 import me.eldodebug.soar.management.nanovg.font.Fonts;
-import me.eldodebug.soar.management.nanovg.font.Icon;
+import me.eldodebug.soar.management.nanovg.font.MaterialIcons;
 import me.eldodebug.soar.utils.ColorUtils;
 import me.eldodebug.soar.utils.animation.normal.Animation;
 import me.eldodebug.soar.utils.animation.normal.Direction;
@@ -28,6 +30,9 @@ public class AccentColorSelectScene extends MainMenuScene {
 	private AccentColor currentColor;
 	
 	private Animation fadeAnimation;
+	private SpringAnim nextHoverSpring = new SpringAnim();
+	private long animLastNanos;
+	private float frameDt = 0.016F;
 	private ScreenAlpha screenAlpha = new ScreenAlpha();
 	
 	private Scroll scroll = new Scroll();
@@ -42,6 +47,11 @@ public class AccentColorSelectScene extends MainMenuScene {
 	public void drawScreen(int mouseX, int mouseY, float partialTicks) {
 		
 		ScaledResolution sr = new ScaledResolution(mc);
+		long animNow = System.nanoTime();
+		if(animLastNanos != 0L) {
+			frameDt = Math.min(0.1F, Math.max(0.00001F, (animNow - animLastNanos) / 1000000000F));
+		}
+		animLastNanos = animNow;
 		
 		width = 280;
 		height = 172;
@@ -56,7 +66,7 @@ public class AccentColorSelectScene extends MainMenuScene {
 		
 		BlurUtils.drawBlurScreen(14);
 		
-		screenAlpha.wrap(() -> drawNanoVG(), fadeAnimation.getValueFloat());
+		screenAlpha.wrap(() -> drawNanoVG(mouseX, mouseY), fadeAnimation.getValueFloat());
 		
 		if(fadeAnimation.isDone(Direction.BACKWARDS)) {
 			// The launcher already hands us a signed-in session (see AccountManager#adoptLauncherSession),
@@ -66,37 +76,46 @@ public class AccentColorSelectScene extends MainMenuScene {
 		}
 	}
 	
-	private void drawNanoVG() {
+	private void drawNanoVG(int mouseX, int mouseY) {
 		
 		Soar instance = Soar.getInstance();
 		NanoVGManager nvg = instance.getNanoVGManager();
 		ColorManager colorManager = instance.getColorManager();
+		Color accent = currentColor != null ? currentColor.getColor1() : IslandUi.FALLBACK_ACCENT;
 		
 		int offsetX = 0;
 		int offsetY = 0;
 		int index = 1;
 		
-		nvg.drawRoundedRect(x, y, width, height, 8, this.getBackgroundColor());
-		nvg.drawCenteredText("Choose a accent color", x + (width / 2), y + 10, Color.WHITE, 16, Fonts.MEDIUM);
-		nvg.drawRect(x, y + 27, width, 1, Color.WHITE);
+		IslandUi.panel(nvg, x, y, width, height, 8F, 1F);
+		IslandUi.textCentered(nvg, "Choose an accent color", x + width * 0.5F, y + 15F, IslandUi.INK, 9.4F, Fonts.DEMIBOLD);
+		nvg.drawRoundedRect(x + 14F, y + 26F, width - 28F, 0.8F, 0.4F, new Color(255, 255, 255, 20));
 		
-		nvg.drawRoundedImage(new ResourceLocation("soar/backgrounds/example-vertical.png"), x + width - 108, y + 40, 96, 96, 6);
-		drawExampleHud(x + width - 96, y + 70.5F, currentColor);
+		// preview card: an island mock tinted with the picked accent
+		float px = x + width - 108, py = y + 40;
+		nvg.drawVerticalGradientRoundedRect(px, py, 96F, 96F, 8F, new Color(255, 255, 255, 12), new Color(255, 255, 255, 4));
+		nvg.drawOutlineRoundedRect(px + 0.5F, py + 0.5F, 95F, 95F, 8F, 1F, new Color(255, 255, 255, 26));
+		drawExampleHud(px, py, 96F, 96F, currentColor);
 		
 		scroll.onScroll();
 		scroll.onAnimation();
 		
 		nvg.save();
-		nvg.scissor(x, y + 28, width, height - 28);
+		nvg.scissor(x, y + 30, width, height - 30);
 		nvg.translate(0, scroll.getValue());
 		
 		for(AccentColor color : colorManager.getColors()) {
 			
-			nvg.drawGradientRoundedRect(x + offsetX + 10, y + offsetY + 40, 32, 32, 6, color.getColor1(), color.getColor2());
+			float cx = x + offsetX + 10 + 16F, cy = y + offsetY + 40 + 16F;
+			nvg.drawGradientCircle(cx, cy, 14.5F, color.getColor1(), color.getColor2());
+			nvg.drawOutlineRoundedRect(cx - 14.5F, cy - 14.5F, 29F, 29F, 14.5F, 1F, new Color(255, 255, 255, Math.round(36F + 90F * color.getAnimation().getValue())));
 			
 			color.getAnimation().setAnimation(color.equals(currentColor) ? 1.0F : 0.0F, 16);
-			
-			nvg.drawCenteredText(Icon.CHECK, x + offsetX + 10 + (32 / 2), y + offsetY + 40 + 8, new Color(255, 255, 255, (int) (color.getAnimation().getValue() * 255)), 16, Fonts.ICON);
+			float sel = color.getAnimation().getValue();
+			if(sel > 0.01F) {
+				nvg.drawOutlineRoundedRect(cx - 17.5F, cy - 17.5F, 35F, 35F, 17.5F, 1.6F, new Color(255, 255, 255, Math.round(sel * 235F)));
+				IslandUi.glyph(nvg, MaterialIcons.CHECK, cx, cy, new Color(255, 255, 255, Math.round(sel * 255F)), 11F);
+			}
 			
 			offsetX+=40;
 			
@@ -112,8 +131,10 @@ public class AccentColorSelectScene extends MainMenuScene {
 		
 		nvg.restore();
 		
-		nvg.drawRoundedRect(x + width - 108, y + height - 26, 96, 20, 6, this.getBackgroundColor());
-		nvg.drawCenteredText("Next", x + width - 108 + (96 / 2), y + height - 20, Color.WHITE, 10, Fonts.REGULAR);
+		boolean hover = MouseUtils.isInside(mouseX, mouseY, x + width - 86, y + height - 26, 80, 20);
+		nextHoverSpring.update(hover ? 1F : 0F, 200F, 21F, frameDt);
+		IslandUi.primaryButton(nvg, x + width - 86, y + height - 26, 80, 20, nextHoverSpring.value, true, 1F);
+		IslandUi.textCentered(nvg, "Next", x + width - 86 + 40F, y + height - 16F, IslandUi.primaryInk(true), 8.0F, Fonts.DEMIBOLD);
 	}
 	
 	@Override
@@ -149,19 +170,21 @@ public class AccentColorSelectScene extends MainMenuScene {
 		}
 	}
 	
-	private void drawExampleHud(float x, float y, AccentColor accentColor) {
-		
+	private void drawExampleHud(float px, float py, float pw, float ph, AccentColor accentColor) {
+
 		NanoVGManager nvg = Soar.getInstance().getNanoVGManager();
-		
-		float width = 71;
-		float height = 34F;
-		
-		nvg.drawGradientRoundedRect(x, y, width, height, 5, ColorUtils.applyAlpha(accentColor.getColor1(), 220),
-				ColorUtils.applyAlpha(accentColor.getColor2(), 220));
-		
-		nvg.drawText("X: 190", x + 3.9F, y + 3.9F, Color.WHITE, 6.42F, Fonts.REGULAR);
-		nvg.drawText("Y: 60", x + 3.9F, y + 3.9F + 7, Color.WHITE, 6.42F, Fonts.REGULAR);
-		nvg.drawText("Z: 20", x + 3.9F, y + 3.9F + 14, Color.WHITE, 6.42F, Fonts.REGULAR);
-		nvg.drawText("Biome: Plains", x + 3.9F, y + 3.9F + 21, Color.WHITE, 6.42F, Fonts.REGULAR);
+
+		float w = 76F, h = 34F;
+		float ex = px + (pw - w) * 0.5F, ey = py + (ph - h) * 0.5F;
+
+		IslandUi.panel(nvg, ex, ey, w, h, h * 0.5F);
+		float cy = ey + h * 0.5F;
+		nvg.drawGradientCircle(ex + 16F, cy, 8.5F, accentColor.getColor1(), accentColor.getColor2());
+		nvg.drawOutlineRoundedRect(ex + 16F - 8.5F, cy - 8.5F, 17F, 17F, 8.5F, 1F, new Color(255, 255, 255, 70));
+		nvg.drawCircle(ex + 16F, cy, 2.2F, new Color(10, 12, 17, 180));
+		nvg.drawRoundedRect(ex + 30F, cy - 5F, 26F, 3.4F, 1.7F, new Color(255, 255, 255, 235));
+		nvg.drawRoundedRect(ex + 30F, cy + 2F, 17F, 3F, 1.5F, new Color(255, 255, 255, 140));
+		nvg.drawRoundedRect(ex + 30F, cy + 8.5F, 34F, 1.6F, 0.8F, new Color(255, 255, 255, 34));
+		nvg.drawRoundedRect(ex + 30F, cy + 8.5F, 13F, 1.6F, 0.8F, accentColor.getColor1());
 	}
 }

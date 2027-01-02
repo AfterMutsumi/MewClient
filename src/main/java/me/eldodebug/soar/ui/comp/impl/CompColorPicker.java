@@ -24,6 +24,10 @@ public class CompColorPicker extends Comp {
 	private float scale;
 	private float saturationValueSize, brightnessValueSize, alphaValueSize;
 	private float hueValueHeight;
+	/** 展开面板额外向下的位移（逻辑像素）。宿主用它把色盘塞进自己的容器内边距里。 */
+	private float popupOffsetY;
+	/** true：开合动画由宿主统一驱动（缩放/透明度/锚点都在宿主那边），本类不再自己缩放弹层内容。 */
+	private boolean externalAnimation;
 	private boolean hueDragging, sbDragging, alphaDragging;
 	
 	public CompColorPicker(float x, float y, ColorSetting setting) {
@@ -45,21 +49,55 @@ public class CompColorPicker extends Comp {
 		
 		NanoVGManager nvg = Soar.getInstance().getNanoVGManager();
 		
+		if(externalAnimation) {
+			// 宿主（AppearanceScene）统一驱动弹层的开合动画：这里只画按钮上的小色块，
+			// 弹层内容由 drawPopup(...) 在宿主给的变换/透明度里画。
+			drawSwatch();
+			return;
+		}
+		
 		openAnimation.setAnimation(open ? 1.1F : 0.0F, 16);
 		
 		nvg.save();
-		nvg.translate(0, 26 * scale);
+		nvg.translate(0, (26 * scale) + popupOffsetY);
+		float size = 100 * scale;
+		nvg.scale(this.getX(), this.getY(), size, 0, Math.max(0, openAnimation.getValue() - 0.1F));
 		
+		drawPopupContent(mouseX, mouseY);
+		
+		nvg.restore();
+		
+		drawSwatch();
+	}
+	
+	/** 宿主驱动动画时调用：画弹层内容（色盘/色相条/透明度条），自身不做开合缩放。 */
+	public void drawPopup(int mouseX, int mouseY, float partialTicks) {
+		NanoVGManager nvg = Soar.getInstance().getNanoVGManager();
+		nvg.save();
+		nvg.translate(0, (26 * scale) + popupOffsetY);
+		drawPopupContent(mouseX, mouseY);
+		nvg.restore();
+	}
+	
+	/** 只画按钮里的小色块，不跟弹层动画一起缩放。 */
+	public void drawSwatch() {
+		NanoVGManager nvg = Soar.getInstance().getNanoVGManager();
+		nvg.drawRoundedRect(this.getX() + (106 * scale), this.getY(), 16 * scale, 16 * scale, 4, colorSetting.getColor());
+	}
+	
+	/** 弹层内容本体：色盘、色相条、透明度条及其拖动逻辑。坐标系由调用方（translate/scale）提供。 */
+	private void drawPopupContent(int mouseX, int mouseY) {
+		NanoVGManager nvg = Soar.getInstance().getNanoVGManager();
+
 		float hueMaxValue = 1.0F;
 		float hueMinValue = 0.0F;
 		float hueValue = colorSetting.getHue();
 		float size = 100 * scale;
 		
-		nvg.scale(this.getX(), this.getY(), size, 0, Math.max(0, openAnimation.getValue() - 0.1F));
 		
 		hueValueHeight = (size - (12 * scale)) * (hueValue - hueMinValue) / (hueMaxValue - hueMinValue);
 		
-		double hueDiff = Math.min(size, Math.max(0, mouseY - (this.getY() + (28 * scale))));
+		double hueDiff = Math.min(size, Math.max(0, mouseY - (this.getY() + (28 * scale) + popupOffsetY)));
 		
 		hueAnimation.setAnimation(hueValueHeight, 16);
 		
@@ -79,7 +117,7 @@ public class CompColorPicker extends Comp {
 		saturationValueSize = (size - (12 * scale)) * (saturationValue - sbMinValue) / (sbMaxValue - sbMinValue);
 		brightnessValueSize = (size - (12 * scale)) * (brightnessValue - sbMinValue) / (sbMaxValue - sbMinValue);
 		
-		double brightnessDiff = Math.min(size, Math.max(0, (this.getY() + (30 * scale)) + size - mouseY));
+		double brightnessDiff = Math.min(size, Math.max(0, (this.getY() + (30 * scale) + popupOffsetY) + size - mouseY));
 		double saturationDiff = Math.min(size, Math.max(0, mouseX - (this.getX() - (4 * scale))));
 		
 		brightnessAnimation.setAnimation(brightnessValueSize, 20);
@@ -135,9 +173,7 @@ public class CompColorPicker extends Comp {
 			nvg.drawArc(this.getX() + alphaAnimation.getValue() + (6 * scale), this.getY() + (112 * scale), 3 * scale, 0, 360, 1.2F * scale, Color.WHITE);
 		}
 		
-		nvg.restore();
-		
-		nvg.drawRoundedRect(this.getX() + (106 * scale), this.getY(), 16 * scale, 16 * scale, 4, colorSetting.getColor());
+
 	}
 	
 	@Override
@@ -146,7 +182,7 @@ public class CompColorPicker extends Comp {
 		if(open) {
 			float size = 100 * scale;
 			float alphaWidth = size + (18 * scale);
-			float addY = 26 * scale;
+			float addY = (26 * scale) + popupOffsetY;
 			
 			if(mouseButton == 0) {
 				
@@ -185,6 +221,22 @@ public class CompColorPicker extends Comp {
 
 	public void setScale(float scale) {
 		this.scale = scale;
+	}
+
+	public float getPopupOffsetY() {
+		return popupOffsetY;
+	}
+
+	public void setPopupOffsetY(float popupOffsetY) {
+		this.popupOffsetY = popupOffsetY;
+	}
+
+	public boolean isExternalAnimation() {
+		return externalAnimation;
+	}
+
+	public void setExternalAnimation(boolean externalAnimation) {
+		this.externalAnimation = externalAnimation;
 	}
 
 	public boolean isOpen() {

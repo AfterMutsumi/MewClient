@@ -8,10 +8,11 @@ import org.lwjgl.input.Keyboard;
 import me.eldodebug.soar.Soar;
 import me.eldodebug.soar.gui.mainmenu.GuiSoarMainMenu;
 import me.eldodebug.soar.gui.mainmenu.MainMenuScene;
+import me.eldodebug.soar.gui.style.IslandUi;
 import me.eldodebug.soar.management.language.TranslateText;
 import me.eldodebug.soar.management.nanovg.NanoVGManager;
 import me.eldodebug.soar.management.nanovg.font.Fonts;
-import me.eldodebug.soar.management.nanovg.font.Icon;
+import me.eldodebug.soar.management.nanovg.font.MaterialIcons;
 import net.minecraft.client.gui.ScaledResolution;
 
 public class ShopScene extends MainMenuScene {
@@ -40,45 +41,48 @@ public class ShopScene extends MainMenuScene {
 	}
 	
 	private void drawNanoVG(int mouseX, int mouseY, ScaledResolution sr, Soar instance, NanoVGManager nvg) {
-		
+
 		int acWidth = 220;
 		int acHeight = 190;
 		int acX = sr.getScaledWidth() / 2 - (acWidth / 2);
 		int acY = sr.getScaledHeight() / 2 - (acHeight / 2);
-		
-		int offsetY = 0;
-		
-		nvg.drawRoundedRect(acX, acY, acWidth, acHeight, 8, this.getBackgroundColor());
-		nvg.drawCenteredText(TranslateText.PRICING_PLANS.getText(), acX + (acWidth / 2), acY + 12, Color.WHITE, 14, Fonts.MEDIUM);
-		nvg.drawCenteredText(TranslateText.PRICING_PLANS_DESCRIPTION.getText(), acX + (acWidth / 2), acY + 30, Color.WHITE, 9, Fonts.REGULAR);
-		nvg.drawRoundedRect(acX + 20, acY + 50, 82, 128, 6, this.getBackgroundColor());
-		nvg.drawRoundedRect(acX + acWidth - (82) - 20, acY + 50, 82, 128, 6, this.getBackgroundColor());
-		
-		nvg.drawCenteredText(TranslateText.PREMIUM.getText(), acX + 20 + (82 / 2), acY + 58, Color.WHITE, 12, Fonts.MEDIUM);
-		nvg.drawCenteredText("15$ / " + TranslateText.LIFETIME.getText(), acX + 20 + (82 / 2), acY + 71, Color.WHITE, 8, Fonts.REGULAR);
-		nvg.drawRect(acX + 20, acY + 80, 82, 1, Color.WHITE);
-		
-		nvg.drawRoundedRect(acX + 25, acY + 158 - 5, 72, 20, 6, this.getBackgroundColor());
-		nvg.drawRoundedRect(acX + 25, acY + 158 - 5, 72, 20, 6, this.getBackgroundColor());
-		nvg.drawCenteredText(premiumInfo.getText(), acX + 25 + (72 / 2), acY + 159, Color.WHITE, 10, Fonts.MEDIUM);
-		
+		Color accent = IslandUi.accent();
+
+		IslandUi.panel(nvg, acX, acY, acWidth, acHeight, 8F, 1F);
+		IslandUi.textCentered(nvg, TranslateText.PRICING_PLANS.getText(), acX + acWidth * 0.5F, acY + 15F, IslandUi.INK, 9.6F, Fonts.DEMIBOLD);
+		IslandUi.textCentered(nvg, IslandUi.fit(nvg, TranslateText.PRICING_PLANS_DESCRIPTION.getText(), 6.6F, Fonts.REGULAR, acWidth - 28F), acX + acWidth * 0.5F, acY + 30F, IslandUi.DIM, 6.6F, Fonts.REGULAR);
+
+		int leftX = acX + 20, rightX = acX + acWidth - 82 - 20, cardY = acY + 44, cardH = 132;
+		// premium card: dark plate with one quiet accent edge
+		nvg.drawVerticalGradientRoundedRect(leftX, cardY, 82F, cardH, 7F, new Color(255, 255, 255, 14), new Color(255, 255, 255, 4));
+		nvg.drawOutlineRoundedRect(leftX + 0.5F, cardY + 0.5F, 81F, cardH - 1F, 7F, 1F, IslandUi.withAlpha(accent, 140));
+		IslandUi.glyph(nvg, MaterialIcons.STAR, leftX + 41F, cardY + 18F, accent, 12F);
+		IslandUi.textCentered(nvg, TranslateText.PREMIUM.getText(), leftX + 41F, cardY + 35F, IslandUi.INK, 8.6F, Fonts.DEMIBOLD);
+		IslandUi.textCentered(nvg, "15$ / " + TranslateText.LIFETIME.getText(), leftX + 41F, cardY + 48F, IslandUi.DIM, 6.4F, Fonts.REGULAR);
+		nvg.drawRoundedRect(leftX + 14F, cardY + 58F, 54F, 0.8F, 0.4F, new Color(255, 255, 255, 24));
+
+		float featureY = cardY + 70F;
 		for(TranslateText t : premiumFeatures) {
-			
-			nvg.drawText(Icon.CHECK_CIRCLE, acX + 25, acY + 87 + offsetY, Color.WHITE, 9, Fonts.ICON);
-			nvg.drawText(t.getText(), acX + 36, acY + 88 + offsetY, Color.WHITE, 8, Fonts.REGULAR);
-			
-			offsetY+=12;
+			IslandUi.glyph(nvg, MaterialIcons.CHECK_CIRCLE, leftX + 21F, featureY, accent, 7F);
+			IslandUi.text(nvg, IslandUi.fit(nvg, t.getText(), 6.4F, Fonts.REGULAR, 50F), leftX + 28F, featureY, IslandUi.DIM, 6.4F, Fonts.REGULAR);
+			featureY += 11.4F;
 		}
-		
-		nvg.drawCenteredText(TranslateText.SOON.getText(), acX + acWidth - (82) - 20 + (82 / 2), acY + 58, Color.WHITE, 12, Fonts.MEDIUM);
-		nvg.drawCenteredText("??$ / " + TranslateText.MONTH.getText(), acX + acWidth - (82) - 20 + (82 / 2), acY + 71, Color.WHITE, 8, Fonts.REGULAR);
-		nvg.drawRect(acX + acWidth - (82) - 20, acY + 80, 82, 1, Color.WHITE);
-		
-		nvg.drawRoundedRect(acX + acWidth - (82) - 20 + 5, acY + 158 - 5, 72, 20, 6, this.getBackgroundColor());
-		nvg.drawRoundedRect(acX + acWidth - (82) - 20 + 5, acY + 158 - 5, 72, 20, 6, this.getBackgroundColor());
-		nvg.drawCenteredText(TranslateText.SOON.getText(), acX + acWidth - (82) - 15 + (72 / 2), acY + 159, Color.WHITE, 10, Fonts.MEDIUM);
+		IslandUi.primaryButton(nvg, leftX + 6F, cardY + cardH - 25F, 70F, 18F, 0F, true, 1F);
+		IslandUi.textCentered(nvg, IslandUi.fit(nvg, premiumInfo.getText(), 7.2F, Fonts.DEMIBOLD, 62F), leftX + 41F, cardY + cardH - 16F, IslandUi.primaryInk(true), 7.2F, Fonts.DEMIBOLD);
+
+		// coming-soon card
+		nvg.drawVerticalGradientRoundedRect(rightX, cardY, 82F, cardH, 7F, new Color(255, 255, 255, 8), new Color(255, 255, 255, 2));
+		nvg.drawOutlineRoundedRect(rightX + 0.5F, cardY + 0.5F, 81F, cardH - 1F, 7F, 1F, new Color(255, 255, 255, 22));
+		IslandUi.glyph(nvg, MaterialIcons.ROCKET, rightX + 41F, cardY + 18F, IslandUi.MUTED, 12F);
+		IslandUi.textCentered(nvg, TranslateText.SOON.getText(), rightX + 41F, cardY + 35F, IslandUi.DIM, 8.6F, Fonts.DEMIBOLD);
+		IslandUi.textCentered(nvg, "??$ / " + TranslateText.MONTH.getText(), rightX + 41F, cardY + 48F, IslandUi.MUTED, 6.4F, Fonts.REGULAR);
+		nvg.drawRoundedRect(rightX + 14F, cardY + 58F, 54F, 0.8F, 0.4F, new Color(255, 255, 255, 18));
+		IslandUi.glyph(nvg, MaterialIcons.SCHEDULE, rightX + 41F, cardY + 88F, IslandUi.MUTED, 13F);
+		IslandUi.textCentered(nvg, TranslateText.SOON.getText(), rightX + 41F, cardY + 103F, IslandUi.MUTED, 6.4F, Fonts.REGULAR);
+		IslandUi.softButton(nvg, rightX + 6F, cardY + cardH - 25F, 70F, 18F, 0F, false, 1F);
+		IslandUi.textCentered(nvg, IslandUi.fit(nvg, TranslateText.SOON.getText(), 7.2F, Fonts.DEMIBOLD, 62F), rightX + 41F, cardY + cardH - 16F, IslandUi.MUTED, 7.2F, Fonts.DEMIBOLD);
 	}
-	
+
 	@Override
 	public void mouseClicked(int mouseX, int mouseY, int mouseButton) {}
 	

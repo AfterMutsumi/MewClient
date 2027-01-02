@@ -28,7 +28,7 @@ public class MouseStrokesMod extends HUDMod {
 			float calculatedMouseY = (lastMouseY + ((mouseY - lastMouseY) * event.getPartialTicks()));
 			
 			this.drawBackground(58, 58);
-			this.drawRoundedRect(calculatedMouseX + 28 - 3.5F, calculatedMouseY + 28 - 3.5F, 9, 9, 9 / 2);
+		this.drawRoundedRect(calculatedMouseX + 28 - 3.5F, calculatedMouseY + 28 - 3.5F, 9, 9, 9 / 2);
 		});
 		
 		this.setWidth(58);

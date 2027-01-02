@@ -18,9 +18,18 @@ import net.minecraft.client.renderer.GlStateManager;
 
 public class ScreenAnimation {
 
-	private static boolean offscreenRendering;
+	// 离屏渲染计数：ScreenAnimation.wrap() 和自己 bind FBO 的 HUD（目标信息、名称标签）都要标，
+	// 否则它们内部的 drawBackground 会把固定 HUD 坐标登记成主屏模糊矩形，屏幕上多出一块不该存在的模糊。
+	// 用计数而不是布尔，避免嵌套时内层 finally 把外层的标记清掉。
+	private static int offscreenDepth;
 
-	public static boolean isOffscreenRendering() { return offscreenRendering; }
+	public static boolean isOffscreenRendering() { return offscreenDepth > 0; }
+
+	/** 进入离屏绘制：期间 HudBackdropBlur 不再登记主屏模糊区域。 */
+	public static void beginOffscreen() { offscreenDepth++; }
+
+	/** 退出离屏绘制，必须放在 finally 里。 */
+	public static void endOffscreen() { if(offscreenDepth > 0) offscreenDepth--; }
 
 	private Minecraft mc = Minecraft.getMinecraft();
 	
@@ -68,11 +77,11 @@ public class ScreenAnimation {
 
 		GL11.glClearColor(floaty.get(0), floaty.get(1), floaty.get(2), floaty.get(3));
 		
-		offscreenRendering = true;
+		beginOffscreen();
 		try {
 			nvg.setupAndDraw(task);
 		} finally {
-			offscreenRendering = false;
+			endOffscreen();
 		}
 		
 		if(glRender != null) {

@@ -83,7 +83,7 @@ public class MusicInfoMod extends SimpleHUDMod {
 		ScaledResolution sr = new ScaledResolution(mc);
 		Soar instance = Soar.getInstance();
 		MusicManager musicManager = instance.getMusicManager();
-		AccentColor currentColor = instance.getColorManager().getCurrentColor();
+		AccentColor currentColor = instance.getColorManager().getHudColor();
 		
 		int offsetX = 0;
 		

@@ -34,13 +34,27 @@ public final class KawaseBlur {
 	private static final int[] WIDTHS = new int[6];
 	private static final int[] HEIGHTS = new int[6];
 	private static int sharpFbo, sharpTex, sharpW, sharpH;
+	/** 半分辨率备用模糊结果，用来在迭代次数切换点附近做平滑混合。 */
+	private static int altBlurFbo, altBlurTex, altBlurW, altBlurH;
+	/** 0 = 只用当前链结果；>0 时把低迭代结果按该权重混合到高迭代结果上。 */
+	private static float hudSmoothLowWeight;
 
 	private static int progDown, progUp, progPass, progRisk;
 	private static int locDownTex, locDownHalf, locDownOff, locUpTex, locUpHalf, locUpOff;
 	private static int locPassBlur, locPassSharp, locPassSize, locPassMaskY, locPassMaskStr, locPassMaskInv;
+	private static int locPassAltBlur, locPassAltMix;
 	private static int locPassRegion, locPassCorner, locPassFeather, locPassRegionMode, locPassDim, locPassStoreAlpha;
 	private static int hudCacheFbo, hudCacheTex, hudCacheW, hudCacheH;
 	private static boolean hudCacheValid;
+	private static boolean hudFullScreenComposite;
+	private static float hudScreenShiftX, hudScreenShiftY;
+	/** 全屏模糊结果 TEXS[0] 是否可用；移动 HUD 时只重画遮罩，不再每帧重跑整条 Kawase 链。 */
+	private static boolean hudBlurReady;
+	private static int hudBlurW = -1, hudBlurH = -1;
+	private static float hudBlurRadius = -1F;
+	/** HUD 专用模糊结果所在的纹理槽：从半分辨率开始跑 Kawase，结果在 TEXS[1]。 */
+	private static int hudBlurTarget = 0;
+	private static int hudScissorX, hudScissorY, hudScissorW, hudScissorH;
 	private static int locPassLocalDimMode, locPassDimRange, locPassRowRect, locPassRowFade, locPassMaskAlpha, locPassRiskTex, locPassSmoothK, locPassBlurMin, locPassBlurRange, locPassBlurMild;
 	private static int locRiskBg, locRiskPrev, locRiskRegion, locRiskScreenSize, locRiskAlpha;
 	private static int riskFboA, riskFboB, riskTexA, riskTexB;
@@ -95,6 +109,8 @@ public final class KawaseBlur {
 	private static final String FRAG_PASS = "#version 120\n" +
 			"uniform sampler2D uBlur;\n" +
 			"uniform sampler2D uBlurMild;\n" +
+			"uniform sampler2D uAltBlur;\n" +
+			"uniform float uAltMix;\n" +
 			"uniform sampler2D uSharp;\n" +
 			"uniform sampler2D uRiskTex;\n" +
 			"uniform vec2 uSize;\n" +
@@ -149,6 +165,7 @@ public final class KawaseBlur {
 			"void main() {\n" +
 			"    vec2 uv = gl_TexCoord[0].xy;\n" +
 			"    vec4 blurred = texture2D(uBlur, uv);\n" +
+			"    if (uAltMix > 0.0001) blurred = mix(blurred, texture2D(uAltBlur, uv), clamp(uAltMix, 0.0, 1.0));\n" +
 			"    if (uRegionMode > 0.5) {\n" +
 			"        vec4 sharp = vec4(1.0);\n" +
 			"        if (uRegionStoreAlpha <= 0.5) sharp = texture2D(uSharp, uv);\n" +
@@ -280,6 +297,8 @@ public final class KawaseBlur {
 		locUpOff = GL20.glGetUniformLocation(progUp, "uOffset");
 		locPassBlur = GL20.glGetUniformLocation(progPass, "uBlur");
 		locPassSharp = GL20.glGetUniformLocation(progPass, "uSharp");
+		locPassAltBlur = GL20.glGetUniformLocation(progPass, "uAltBlur");
+		locPassAltMix = GL20.glGetUniformLocation(progPass, "uAltMix");
 		locPassSize = GL20.glGetUniformLocation(progPass, "uSize");
 		locPassMaskY = GL20.glGetUniformLocation(progPass, "uMaskY");
 		locPassMaskStr = GL20.glGetUniformLocation(progPass, "uMaskStrength");
@@ -308,12 +327,19 @@ public final class KawaseBlur {
 	}
 
 	private static void deleteFbos() {
+		hudBlurReady = false;
+		hudBlurW = hudBlurH = -1;
+		hudBlurRadius = -1F;
+		hudBlurTarget = 0;
 		for (int i = 0; i < 6; i++) {
 			if (TEXS[i] != 0) { GL11.glDeleteTextures(TEXS[i]); TEXS[i] = 0; }
 			if (FBOS[i] != 0) { GL30.glDeleteFramebuffers(FBOS[i]); FBOS[i] = 0; }
 		}
 		if (sharpTex != 0) { GL11.glDeleteTextures(sharpTex); sharpTex = 0; }
 		if (sharpFbo != 0) { GL30.glDeleteFramebuffers(sharpFbo); sharpFbo = 0; }
+		if (altBlurTex != 0) { GL11.glDeleteTextures(altBlurTex); altBlurTex = 0; }
+		if (altBlurFbo != 0) { GL30.glDeleteFramebuffers(altBlurFbo); altBlurFbo = 0; }
+		altBlurW = altBlurH = 0;
 		sharpW = sharpH = 0;
 	}
 
@@ -352,6 +378,22 @@ public final class KawaseBlur {
 			throw new RuntimeException("kawase sharp fbo incomplete");
 		}
 		sharpTex = sTex; sharpFbo = sFbo; sharpW = dw; sharpH = dh;
+		// 半分辨率备用纹理：与 TEXS[1] 同尺寸，保存低迭代档的模糊结果。
+		int aW = WIDTHS[1], aH = HEIGHTS[1];
+		int aTex = GL11.glGenTextures();
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, aTex);
+		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, 33071);
+		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, 33071);
+		GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, 0x8058, aW, aH, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, (ByteBuffer) null);
+		int aFbo = GL30.glGenFramebuffers();
+		GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, aFbo);
+		GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, aTex, 0);
+		if (GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER) != GL30.GL_FRAMEBUFFER_COMPLETE) {
+			throw new RuntimeException("kawase alt blur fbo incomplete");
+		}
+		altBlurTex = aTex; altBlurFbo = aFbo; altBlurW = aW; altBlurH = aH;
 		GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
 		builtW = dw; builtH = dh;
@@ -368,6 +410,20 @@ public final class KawaseBlur {
 		GL11.glTexCoord2f(1F, 0F); GL11.glVertex2f(1F, -1F);
 		GL11.glTexCoord2f(1F, 1F); GL11.glVertex2f(1F, 1F);
 		GL11.glTexCoord2f(0F, 1F); GL11.glVertex2f(-1F, 1F);
+		GL11.glEnd();
+	}
+
+	/** 只覆盖屏幕某个矩形（左上原点、物理像素）的四边形，替代 GL scissor，避免 scissor 状态在某些驱动/着色器组合下触发 GL_INVALID_OPERATION。 */
+	private static void drawRectQuad(float x, float y, float w, float h, int dw, int dh) {
+		float x0 = 2F * x / dw - 1F, x1 = 2F * (x + w) / dw - 1F;
+		float y0 = 1F - 2F * (y + h) / dh, y1 = 1F - 2F * y / dh;
+		float u0 = x / (float) dw, u1 = (x + w) / (float) dw;
+		float v0 = 1F - (y + h) / (float) dh, v1 = 1F - y / (float) dh;
+		GL11.glBegin(GL11.GL_QUADS);
+		GL11.glTexCoord2f(u0, v0); GL11.glVertex2f(x0, y0);
+		GL11.glTexCoord2f(u1, v0); GL11.glVertex2f(x1, y0);
+		GL11.glTexCoord2f(u1, v1); GL11.glVertex2f(x1, y1);
+		GL11.glTexCoord2f(u0, v1); GL11.glVertex2f(x0, y1);
 		GL11.glEnd();
 	}
 
@@ -388,6 +444,33 @@ public final class KawaseBlur {
 		return Math.max(0F, Math.min(19F, radius * 0.5F - 0.5F));
 	}
 
+	/** Continuous iteration amount; the old Math.round() of this caused visible blur snaps at radius 4 and 10. */
+	private static float iterationAmount(float radius) {
+		float pos = mapPos(radius);
+		int lo = (int) Math.floor(pos);
+		int hi = Math.min(19, lo + 1);
+		float frac = pos - lo;
+		return ITER[lo] + (ITER[hi] - ITER[lo]) * frac;
+	}
+
+	/** Weight of the lower-iteration blur while blending across an iteration-count change. */
+	private static float smoothLowWeightFor(float radius) {
+		float it = iterationAmount(radius);
+		float base = (float) Math.floor(it);
+		float frac = it - base;
+		if (frac <= 0.2F || frac >= 0.8F) return 0F;
+		int low = (int) Math.floor(it + 0.0001F);
+		int high = low + 1;
+		if (low < 1 || high > 4) return 0F;
+		float t = (frac - 0.2F) / 0.6F;
+		t = t * t * (3F - 2F * t);
+		return 1F - t;
+	}
+
+	private static float unitClamp(float v) {
+		return v < 0F ? 0F : (v > 1F ? 1F : v);
+	}
+
 /**
  * 执行一帧手写 Kawase 模糊。
  *
@@ -399,6 +482,54 @@ public final class KawaseBlur {
  */
 	public static void render(float radius, float maskStart, float maskEnd, float maskStrength, boolean maskInvert) {
 		renderInternal(radius, maskStart, maskEnd, maskStrength, maskInvert, false, 0F, 0F, 0F, 0F, 0F, 0F, 0F, 0F, 0F, false, null, null, null);
+	}
+
+	/**
+	 * 主菜单全屏背景模糊：背景/遮罩/分辨率没变时复用半分辨率 Kawase 缓存，
+	 * 只把缓存纹理贴回屏幕，避免每帧对 2560x1440 整屏重跑整条模糊链。
+	 */
+	public static void renderFullScreenCached(float radius, float shiftPxX, float shiftPxY) {
+		if (failed) return;
+		Minecraft mc = Minecraft.getMinecraft();
+		if (mc == null || mc.getFramebuffer() == null) return;
+		int dw = mc.displayWidth, dh = mc.displayHeight;
+		if (dw <= 0 || dh <= 0) return;
+		hudFullScreenComposite = true;
+		hudScreenShiftX = shiftPxX;
+		hudScreenShiftY = shiftPxY;
+		// Set before any lazy FBO creation/invalidation so a band-crossing frame keeps its blend weight.
+		hudSmoothLowWeight = smoothLowWeightFor(radius);
+		float[][] whole = new float[][] { new float[] { -2F, -2F, dw + 4F, dh + 4F, 0F, 0.01F, 0F } };
+		if (!hudBlurReady || hudBlurW != dw || hudBlurH != dh || hudBlurRadius != radius) {
+			renderRegionsBatch(radius, whole);
+			return;
+		}
+		refreshHudRegions(radius, whole);
+	}
+
+	/** 壁纸更换时丢弃整屏缓存，下一帧重新生成。 */
+	public static void invalidateFullScreenCache() {
+		hudBlurReady = false;
+		hudCacheValid = false;
+	}
+
+	/**
+	 * 主菜单每帧直接对当前帧缓冲做全屏模糊（不走缓存贴图平移）：
+	 * 视差移动时不会在屏幕边缘 clamp 拉边，也不会因基准重置突跳；
+	 * 迭代小数部分通过备用低迭代纹理混合，半径滑杆连续无台阶。
+	 */
+	public static void renderFullScreenFresh(float radius) {
+		if (failed) return;
+		Minecraft mc = Minecraft.getMinecraft();
+		if (mc == null || mc.getFramebuffer() == null) return;
+		int dw = mc.displayWidth, dh = mc.displayHeight;
+		if (dw <= 0 || dh <= 0) return;
+		hudFullScreenComposite = true;
+		hudScreenShiftX = 0F;
+		hudScreenShiftY = 0F;
+		hudSmoothLowWeight = smoothLowWeightFor(radius);
+		float[][] whole = new float[][] { new float[] { -2F, -2F, dw + 4F, dh + 4F, 0F, 0.01F, 0F } };
+		renderRegionsBatch(radius, whole);
 	}
 
 	/** 在屏幕指定矩形区域叠加圆角羽化的模糊压暗遮罩（坐标为物理像素、左上原点）。 */
@@ -413,9 +544,39 @@ public final class KawaseBlur {
 		pendingAlpha = Math.max(0.0F, Math.min(1.0F, temporalAlpha));
 		renderInternal(radius, 0F, 1F, 1F, false, true, rx, ry, rw, rh, corner, feather, 0F, 0F, maskAlpha, false, null, null, null);
 	}
+	/** Runs the half-resolution Kawase down/up chain for one iteration count; result lands in TEXS[1]. */
+	private static void runHudKawaseChain(int mainTex, int iters, float hudOffset) {
+		int base = 1;
+		renderToFbo(base, mainTex, false, hudOffset);
+		for (int i = base; i < base + iters; i++) renderToFbo(i + 1, TEXS[i], false, hudOffset);
+		for (int i = base + iters; i >= base + 1; i--) renderToFbo(i - 1, TEXS[i], true, hudOffset);
+	}
+
+	/** Copies the current half-res blur (TEXS[1]) into the alternate texture before computing the other iteration count. */
+	private static void copyHalfBlurToAlt() {
+		if (altBlurFbo == 0 || altBlurTex == 0) return;
+		int w = WIDTHS[1], h = HEIGHTS[1];
+		GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, altBlurFbo);
+		GL11.glViewport(0, 0, w, h);
+		GL20.glUseProgram(progPass);
+		GL13.glActiveTexture(GL13.GL_TEXTURE0);
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, TEXS[1]);
+		GL20.glUniform1i(locPassBlur, 0);
+		GL20.glUniform2f(locPassSize, (float) w, (float) h);
+		GL20.glUniform1f(locPassMaskStr, 0F);
+		GL20.glUniform1f(locPassMaskInv, 0F);
+		GL20.glUniform1f(locPassRegionMode, 0F);
+		GL20.glUniform1f(locPassStoreAlpha, 0F);
+		GL20.glUniform1f(locPassAltMix, 0F);
+		drawQuad();
+	}
+
 	/** 批量区域遮罩：把磨砂结果刷新到 HUD 缓存纹理（含透明遮罩），并立即合成到主帧缓冲。每个元素为 {x,y,w,h,corner,feather,dim}（物理像素、左上原点）。 */
 	public static void renderRegionsBatch(float radius, float[][] regions) {
 		if (failed || regions == null || regions.length == 0) return;
+		boolean fullScreenRequest = hudFullScreenComposite;
+		hudFullScreenComposite = false;
+		if (!fullScreenRequest) hudSmoothLowWeight = 0F;
 		Minecraft mc = Minecraft.getMinecraft();
 		if (mc == null || mc.getFramebuffer() == null) return;
 		try {
@@ -427,7 +588,11 @@ public final class KawaseBlur {
 			int lo = (int) Math.floor(pos);
 			int hi = Math.min(19, lo + 1);
 			float frac = pos - lo;
-			int iterations = Math.round(ITER[lo] + (ITER[hi] - ITER[lo]) * frac);
+			float iterF = ITER[lo] + (ITER[hi] - ITER[lo]) * frac;
+			int iterations = Math.round(iterF);
+			int lowIters = Math.max(1, Math.min(4, (int) Math.floor(iterF + 0.0001F)));
+			int highIters = Math.max(1, Math.min(4, (int) Math.ceil(iterF - 0.0001F)));
+			boolean blendChain = fullScreenRequest && hudSmoothLowWeight > 0.0001F && hudSmoothLowWeight < 0.9999F && lowIters < highIters;
 			float offset = OFFSET[lo] + (OFFSET[hi] - OFFSET[lo]) * frac;
 			if (radius < 2F) offset *= Math.max(0.15F, radius / 2F);
 			if (!logged) {
@@ -450,42 +615,26 @@ public final class KawaseBlur {
 				GL13.glActiveTexture(GL13.GL_TEXTURE0);
 				int mainTex = mc.getFramebuffer().framebufferTexture;
 
-				// 缓存路径只需要模糊图本身，不再把清晰原图拷进 sharpFbo（少一次全屏拷贝）
-				renderToFbo(0, mainTex, false, offset);
-				for (int i = 0; i < iterations; i++) renderToFbo(i + 1, TEXS[i], false, offset);
-				for (int i = iterations; i >= 1; i--) renderToFbo(i - 1, TEXS[i], true, offset);
-
-				// 把每个圆角区域的磨砂结果写进缓存纹理：颜色 = frosted，透明度 = 区域圆角/羽化覆盖率。
-				GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, hudCacheFbo);
-				GL11.glViewport(0, 0, dw, dh);
-				GL11.glDisable(GL11.GL_BLEND);
-				GL11.glClearColor(0F, 0F, 0F, 0F);
-				GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
-				GL20.glUseProgram(progPass);
-				GL20.glUniform1i(locPassBlur, 0);
-				GL20.glUniform1i(locPassSharp, 1);
-				GL20.glUniform2f(locPassSize, (float) dw, (float) dh);
-				GL20.glUniform1f(locPassMaskStr, 1F);
-				GL20.glUniform1f(locPassMaskInv, 0F);
-				GL20.glUniform1f(locPassRegionMode, 1F);
-				GL20.glUniform1f(locPassLocalDimMode, 0F);
-				GL20.glUniform1f(locPassStoreAlpha, 1F);
-				GL13.glActiveTexture(GL13.GL_TEXTURE0);
-				GL11.glBindTexture(GL11.GL_TEXTURE_2D, TEXS[0]);
-				GL13.glActiveTexture(GL13.GL_TEXTURE1);
-				GL11.glBindTexture(GL11.GL_TEXTURE_2D, sharpTex);
-				GL13.glActiveTexture(GL13.GL_TEXTURE0);
-				for (float[] r : regions) {
-					if (r == null || r.length < 7) continue;
-					GL20.glUniform4f(locPassRegion, r[0], r[1], r[2], r[3]);
-					GL20.glUniform1f(locPassCorner, r[4]);
-					GL20.glUniform1f(locPassFeather, Math.max(0.01F, r[5]));
-					GL20.glUniform1f(locPassDim, r[6]);
-					drawQuad();
+				// HUD 背景模糊改为从半分辨率开始跑整条 Kawase 链（最终结果留在 TEXS[1]，由遮罩着色器双线性放大采样）：
+				// 像素量约为原来的四分之一，可以安全地每帧刷新，背景内容不再停在 30Hz 卡顿。
+				int base = 1;
+				float hudOffset = offset * 0.92F;
+				if (blendChain) {
+					// Compute both sides of the iteration-count step and cross-fade them; removes the 4px/10px snaps.
+					runHudKawaseChain(mainTex, lowIters, hudOffset);
+					copyHalfBlurToAlt();
+					runHudKawaseChain(mainTex, highIters, hudOffset);
+				} else {
+					int iters = Math.min(4, Math.max(1, iterations));
+					runHudKawaseChain(mainTex, iters, hudOffset);
 				}
-				hudCacheValid = true;
+
+				hudBlurTarget = base;
+				hudBlurReady = true;
+				hudBlurW = dw;
+				hudBlurH = dh;
+				hudBlurRadius = radius;
 			} finally {
-				if (locPassStoreAlpha >= 0) GL20.glUniform1f(locPassStoreAlpha, 0F);
 				GL20.glUseProgram(0);
 				GL13.glActiveTexture(GL13.GL_TEXTURE3);
 				GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
@@ -499,11 +648,207 @@ public final class KawaseBlur {
 				GL11.glMatrixMode(GL11.GL_MODELVIEW); GL11.glPopMatrix();
 				GL11.glPopAttrib();
 			}
+			applyHudMask(regions, dw, dh);
 			compositeHudRegions();
 		} catch (Throwable t) {
 			failed = true;
 			SoarLogger.error("handwritten kawase blur failed: " + t);
 			try { GL20.glUseProgram(0); } catch (Throwable ignored) {}
+		}
+	}
+
+	/** 全屏模糊纹理是否已经算好，可复用。 */
+	public static boolean hasHudBlurTexture() { return hudBlurReady && hudBlurW > 0 && hudBlurH > 0; }
+
+	/** 只更新圆角区域遮罩并重新合成：沿用缓存的全屏模糊纹理，逐帧跟随 HUD 位置且不重跑 Kawase。 */
+	public static void refreshHudRegions(float radius, float[][] regions) {
+		if (failed || regions == null || regions.length == 0) return;
+		Minecraft mc = Minecraft.getMinecraft();
+		if (mc == null || mc.getFramebuffer() == null) return;
+		int dw = mc.displayWidth, dh = mc.displayHeight;
+		if (dw <= 0 || dh <= 0) return;
+		if (!hudBlurReady || hudBlurW != dw || hudBlurH != dh || hudBlurRadius != radius) {
+			renderRegionsBatch(radius, regions);
+			return;
+		}
+		try {
+			ensureHudCache(dw, dh);
+			applyHudMask(regions, dw, dh);
+			compositeHudRegions();
+		} catch (Throwable t) {
+			failed = true;
+			SoarLogger.error("handwritten kawase hud mask failed: " + t);
+			try { GL20.glUseProgram(0); } catch (Throwable ignored) {}
+		}
+	}
+
+	/**
+	 * 只把当前画面跑一遍 Kawase，结果留在半分辨率纹理里并返回它的 id。
+	 * <p>世界空间面板（目标信息、名称标签）用它当「磨砂贴图」贴在自己的 3D 四边形上：
+	 * 这样模糊范围严格等于面板本身，而且走深度测试，会被挡在前面的实体正确遮住。</p>
+	 * <p>刻意不做 applyHudMask / composite：不往主帧缓冲写任何东西。</p>
+	 */
+	public static int renderWorldBlurTexture(float radius) {
+
+		if (failed) return 0;
+
+		Minecraft mc = Minecraft.getMinecraft();
+
+		if (mc == null || mc.getFramebuffer() == null) return 0;
+
+		int dw = mc.displayWidth, dh = mc.displayHeight;
+
+		if (dw <= 0 || dh <= 0) return 0;
+
+		// 这一帧不是整屏合成，清掉可能残留的整屏标记，避免影响后续 HUD 模糊的混合权重。
+		hudFullScreenComposite = false;
+		hudSmoothLowWeight = 0F;
+
+		try {
+			ensure(dw, dh);
+			float pos = mapPos(radius);
+			int lo = (int) Math.floor(pos);
+			int hi = Math.min(19, lo + 1);
+			float frac = pos - lo;
+			int iterations = Math.round(ITER[lo] + (ITER[hi] - ITER[lo]) * frac);
+			float offset = OFFSET[lo] + (OFFSET[hi] - OFFSET[lo]) * frac;
+			if (radius < 2F) offset *= Math.max(0.15F, radius / 2F);
+
+			GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
+			GL11.glMatrixMode(GL11.GL_PROJECTION); GL11.glPushMatrix(); GL11.glLoadIdentity();
+			GL11.glMatrixMode(GL11.GL_MODELVIEW); GL11.glPushMatrix(); GL11.glLoadIdentity();
+			try {
+				GL11.glDisable(GL11.GL_DEPTH_TEST);
+				GL11.glDisable(GL11.GL_CULL_FACE);
+				GL11.glDisable(GL11.GL_BLEND);
+				GL11.glDisable(GL11.GL_ALPHA_TEST);
+				GL11.glDisable(GL11.GL_LIGHTING);
+				GL11.glDisable(GL11.GL_SCISSOR_TEST);
+				GL11.glColorMask(true, true, true, true);
+				GL11.glColor4f(1F, 1F, 1F, 1F);
+				GL11.glEnable(GL11.GL_TEXTURE_2D);
+				GL13.glActiveTexture(GL13.GL_TEXTURE0);
+				int mainTex = mc.getFramebuffer().framebufferTexture;
+				int iters = Math.min(4, Math.max(1, iterations));
+				runHudKawaseChain(mainTex, iters, offset * 0.92F);
+				hudBlurTarget = 1;
+				hudBlurReady = true;
+				hudBlurW = dw;
+				hudBlurH = dh;
+				hudBlurRadius = radius;
+			} finally {
+				GL20.glUseProgram(0);
+				GL13.glActiveTexture(GL13.GL_TEXTURE3);
+				GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+				GL13.glActiveTexture(GL13.GL_TEXTURE2);
+				GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+				GL13.glActiveTexture(GL13.GL_TEXTURE1);
+				GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+				GL13.glActiveTexture(GL13.GL_TEXTURE0);
+				GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+				GL11.glMatrixMode(GL11.GL_PROJECTION); GL11.glPopMatrix();
+				GL11.glMatrixMode(GL11.GL_MODELVIEW); GL11.glPopMatrix();
+				GL11.glPopAttrib();
+			}
+
+			return TEXS[1];
+		} catch (Throwable t) {
+			failed = true;
+			SoarLogger.error("world blur texture failed: " + t);
+			try { GL20.glUseProgram(0); } catch (Throwable ignored) {}
+			return 0;
+		} finally {
+			// 帧缓冲绑定不在 glPushAttrib 的覆盖范围内，必须显式交还给主缓冲；
+			// 否则紧接着的 EventRender3D 会继续画到最后一个半分辨率 FBO 里，世界直接消失。
+			try {
+				mc.getFramebuffer().bindFramebuffer(true);
+			} catch (Throwable ignored) {}
+		}
+	}
+
+	/** 把区域圆角遮罩写进 hudCacheFbo：颜色来自已模糊好的 TEXS[0]。 */
+	private static void applyHudMask(float[][] regions, int dw, int dh) {
+		if (regions == null || regions.length == 0) return;
+		ensureHudCache(dw, dh);
+		GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
+		GL11.glMatrixMode(GL11.GL_PROJECTION); GL11.glPushMatrix(); GL11.glLoadIdentity();
+		GL11.glMatrixMode(GL11.GL_MODELVIEW); GL11.glPushMatrix(); GL11.glLoadIdentity();
+		try {
+			GL11.glDisable(GL11.GL_DEPTH_TEST);
+			GL11.glDisable(GL11.GL_CULL_FACE);
+			GL11.glDisable(GL11.GL_BLEND);
+			GL11.glDisable(GL11.GL_ALPHA_TEST);
+			GL11.glDisable(GL11.GL_LIGHTING);
+			GL11.glDisable(GL11.GL_SCISSOR_TEST);
+			GL11.glColorMask(true, true, true, true);
+			GL11.glColor4f(1F, 1F, 1F, 1F);
+			GL11.glEnable(GL11.GL_TEXTURE_2D);
+			GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, hudCacheFbo);
+			GL11.glViewport(0, 0, dw, dh);
+			// 只清空/绘制所有圆角区域的并集包围盒：遮罩写入不再覆盖整屏，避免每个区域一个全屏 pass 拖慢帧率。
+			int minX = dw, minY = dh, maxX = 0, maxY = 0;
+			for (float[] r : regions) {
+				if (r == null || r.length < 7) continue;
+				int rx0 = Math.max(0, (int) Math.floor(r[0]) - 2);
+				int ry0 = Math.max(0, (int) Math.floor(r[1]) - 2);
+				int rx1 = Math.min(dw, (int) Math.ceil(r[0] + r[2]) + 2);
+				int ry1 = Math.min(dh, (int) Math.ceil(r[1] + r[3]) + 2);
+				if (rx1 <= rx0 || ry1 <= ry0) continue;
+				if (rx0 < minX) minX = rx0;
+				if (ry0 < minY) minY = ry0;
+				if (rx1 > maxX) maxX = rx1;
+				if (ry1 > maxY) maxY = ry1;
+			}
+			if (maxX <= minX || maxY <= minY) return;
+			// OpenGL 的 scissor 原点在左下角，输入的矩形是左上原点。
+			hudScissorX = minX; hudScissorY = minY; hudScissorW = maxX - minX; hudScissorH = maxY - minY;
+			GL11.glClearColor(0F, 0F, 0F, 0F);
+			GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+			GL20.glUseProgram(progPass);
+			GL20.glUniform1i(locPassBlur, 0);
+			GL20.glUniform1i(locPassSharp, 1);
+			GL20.glUniform2f(locPassSize, (float) dw, (float) dh);
+			GL20.glUniform1f(locPassMaskStr, 1F);
+			GL20.glUniform1f(locPassMaskInv, 0F);
+			GL20.glUniform1f(locPassRegionMode, 1F);
+			GL20.glUniform1f(locPassLocalDimMode, 0F);
+			GL20.glUniform1f(locPassStoreAlpha, 1F);
+			GL20.glUniform1i(locPassAltBlur, 2);
+			boolean blendAlt = hudSmoothLowWeight > 0.0001F && hudSmoothLowWeight < 0.9999F && altBlurTex != 0;
+			GL20.glUniform1f(locPassAltMix, blendAlt ? unitClamp(hudSmoothLowWeight) : 0F);
+			GL13.glActiveTexture(GL13.GL_TEXTURE0);
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, TEXS[hudBlurTarget]);
+			GL13.glActiveTexture(GL13.GL_TEXTURE1);
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, sharpTex);
+			GL13.glActiveTexture(GL13.GL_TEXTURE2);
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, altBlurTex != 0 ? altBlurTex : TEXS[hudBlurTarget]);
+			GL13.glActiveTexture(GL13.GL_TEXTURE0);
+			for (float[] r : regions) {
+				if (r == null || r.length < 7) continue;
+				int rx0 = Math.max(0, (int) Math.floor(r[0]) - 2);
+				int ry0 = Math.max(0, (int) Math.floor(r[1]) - 2);
+				int rx1 = Math.min(dw, (int) Math.ceil(r[0] + r[2]) + 2);
+				int ry1 = Math.min(dh, (int) Math.ceil(r[1] + r[3]) + 2);
+				if (rx1 <= rx0 || ry1 <= ry0) continue;
+				// 只画每个区域自己的包围矩形（加 2px 余量），不启用 GL scissor，也不让 N 个区域各跑一次整屏片元。
+				GL20.glUniform4f(locPassRegion, r[0], r[1], r[2], r[3]);
+				GL20.glUniform1f(locPassCorner, r[4]);
+				GL20.glUniform1f(locPassFeather, Math.max(0.01F, r[5]));
+				GL20.glUniform1f(locPassDim, r[6]);
+				drawRectQuad(rx0, ry0, rx1 - rx0, ry1 - ry0, dw, dh);
+			}
+			hudCacheValid = true;
+		} finally {
+			GL20.glUseProgram(0);
+			GL13.glActiveTexture(GL13.GL_TEXTURE2);
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+			GL13.glActiveTexture(GL13.GL_TEXTURE1);
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+			GL13.glActiveTexture(GL13.GL_TEXTURE0);
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+			GL11.glMatrixMode(GL11.GL_PROJECTION); GL11.glPopMatrix();
+			GL11.glMatrixMode(GL11.GL_MODELVIEW); GL11.glPopMatrix();
+			GL11.glPopAttrib();
 		}
 	}
 
@@ -542,9 +887,13 @@ public final class KawaseBlur {
 			GL11.glMatrixMode(GL11.GL_PROJECTION); GL11.glPushMatrix(); GL11.glLoadIdentity();
 			GL11.glMatrixMode(GL11.GL_MODELVIEW); GL11.glPushMatrix(); GL11.glLoadIdentity();
 			try {
+				// 布尔参数只表示「顺带把视口设成整个帧缓冲」，不清任何缓冲；
+				// 这个函数现在也会在世界渲染中途被调用，深度缓冲必须原样保留给后面的 3D 面板做遮挡。
 				mc.getFramebuffer().bindFramebuffer(true);
 				GL11.glViewport(0, 0, dw, dh);
 				GL11.glDisable(GL11.GL_DEPTH_TEST);
+				// 世界渲染阶段深度掩码通常是开的：糊块只要写了一层深度，后面同位置的面板就会被深度测试挡掉。
+				GL11.glDepthMask(false);
 				GL11.glDisable(GL11.GL_CULL_FACE);
 				GL11.glDisable(GL11.GL_ALPHA_TEST);
 				GL11.glDisable(GL11.GL_LIGHTING);
@@ -557,7 +906,28 @@ public final class KawaseBlur {
 				GL20.glUseProgram(0);
 				GL13.glActiveTexture(GL13.GL_TEXTURE0);
 				GL11.glBindTexture(GL11.GL_TEXTURE_2D, hudCacheTex);
-				drawQuad();
+				if (hudFullScreenComposite) {
+					// Clamp the shifted sampling window to the cached texture instead of sampling outside it
+					// (clamp-to-edge smeared columns at the screen edge). The tiny squeeze keeps the cached
+					// blur covering every pixel while parallax moves, so the wallpaper can never expose an edge.
+					float u0 = Math.max(0F, Math.min(1F, -hudScreenShiftX / (float) dw));
+					float u1 = Math.max(0F, Math.min(1F, (dw - hudScreenShiftX) / (float) dw));
+					float v0 = Math.max(0F, Math.min(1F, hudScreenShiftY / (float) dh));
+					float v1 = Math.max(0F, Math.min(1F, (dh + hudScreenShiftY) / (float) dh));
+					if (u1 - u0 < 0.0001F) { u0 = 0F; u1 = 1F; }
+					if (v1 - v0 < 0.0001F) { v0 = 0F; v1 = 1F; }
+					GL11.glBegin(GL11.GL_QUADS);
+					GL11.glTexCoord2f(u0, v0); GL11.glVertex2f(-1F, -1F);
+					GL11.glTexCoord2f(u1, v0); GL11.glVertex2f(1F, -1F);
+					GL11.glTexCoord2f(u1, v1); GL11.glVertex2f(1F, 1F);
+					GL11.glTexCoord2f(u0, v1); GL11.glVertex2f(-1F, 1F);
+					GL11.glEnd();
+				} else if (hudScissorW > 0 && hudScissorH > 0) {
+					// 只合成上次遮罩写入的区域包围盒，其余屏幕像素不参与混合；用几何矩形代替 GL scissor。
+					drawRectQuad(hudScissorX, hudScissorY, hudScissorW, hudScissorH, dw, dh);
+				}else {
+					drawQuad();
+				}
 				GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
 			} finally {
 				GL11.glMatrixMode(GL11.GL_PROJECTION); GL11.glPopMatrix();
@@ -617,6 +987,7 @@ public final class KawaseBlur {
 					GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, sharpFbo);
 					GL11.glViewport(0, 0, dw, dh);
 					GL20.glUseProgram(progPass);
+					GL20.glUniform1f(locPassAltMix, 0F);
 					GL11.glBindTexture(GL11.GL_TEXTURE_2D, mainTex);
 					GL20.glUniform1i(locPassBlur, 0);
 					GL20.glUniform1i(locPassSharp, 0);
@@ -638,6 +1009,7 @@ public final class KawaseBlur {
 				mc.getFramebuffer().bindFramebuffer(true);
 				GL11.glViewport(0, 0, dw, dh);
 				GL20.glUseProgram(progPass);
+					GL20.glUniform1f(locPassAltMix, 0F);
 				GL20.glUniform1i(locPassBlur, 0);
 				GL20.glUniform1i(locPassSharp, 1);
 				GL20.glUniform2f(locPassSize, (float) dw, (float) dh);

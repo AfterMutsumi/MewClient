@@ -9,6 +9,7 @@ import me.eldodebug.soar.management.mods.ModCategory;
 import me.eldodebug.soar.management.mods.settings.impl.BooleanSetting;
 import me.eldodebug.soar.management.mods.settings.impl.NumberSetting;
 import me.eldodebug.soar.utils.ServerUtils;
+import java.util.ArrayList;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityArmorStand;
 
@@ -31,8 +32,9 @@ public class FPSBoostMod extends Mod {
 	@EventTarget
 	public void onUpdate(EventUpdate event) {
 		
-		if(removeBotSetting.isToggled()) {
-			for(Entity entity : mc.theWorld.loadedEntityList) {
+		if(removeBotSetting.isToggled() && mc.theWorld != null) {
+			// 先拷一份快照再删：removeEntity 会改 loadedEntityList 本身，直接 for-each 删会抛 ConcurrentModificationException。
+			for(Entity entity : new ArrayList<Entity>(mc.theWorld.loadedEntityList)) {
 				if(entity.isInvisible() && !ServerUtils.isInTablist(entity)) {
 					mc.theWorld.removeEntity(entity);
 				}

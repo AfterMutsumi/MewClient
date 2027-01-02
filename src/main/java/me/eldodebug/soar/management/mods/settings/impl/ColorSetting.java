@@ -44,6 +44,13 @@ public class ColorSetting extends Setting {
 
 	public void setColor(Color color) {
 		this.color = color;
+		// 读档后必须把 HSV/alpha 同步回来：CompColorPicker 的手柄位置读的是 hue/sat/bright，
+		// 只写 color 会让取色器停在默认位置；而且下一次拖色相会用旧的饱和度重算颜色，
+		// 颜色会突然跳成别的值。
+		this.hue = ColorUtils.getHue(color);
+		this.saturation = ColorUtils.getSaturation(color);
+		this.brightness = ColorUtils.getBrightness(color);
+		this.alpha = color.getAlpha();
 	}
 
 	public Color getDefaultColor() {

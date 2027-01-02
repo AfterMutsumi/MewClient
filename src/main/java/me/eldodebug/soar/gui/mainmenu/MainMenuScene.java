@@ -11,6 +11,32 @@ public class MainMenuScene {
 	private GuiSoarMainMenu parent;
 	
 	private SimpleAnimation animation = new SimpleAnimation();
+
+	// 页面从被点击的控件位置展开：记录点击时的屏幕坐标，二级页用弹簧围绕这个点放大。
+	private float openOriginX, openOriginY;
+	private boolean hasOpenOrigin;
+
+	public void setOpenOrigin(float screenX, float screenY) {
+		this.openOriginX = screenX;
+		this.openOriginY = screenY;
+		this.hasOpenOrigin = true;
+	}
+
+	public void clearOpenOrigin() {
+		this.hasOpenOrigin = false;
+	}
+
+	public boolean hasOpenOrigin() {
+		return hasOpenOrigin;
+	}
+
+	public float getOpenOriginX() {
+		return openOriginX;
+	}
+
+	public float getOpenOriginY() {
+		return openOriginY;
+	}
 	
 	public MainMenuScene(GuiSoarMainMenu parent) {
 		this.parent = parent;

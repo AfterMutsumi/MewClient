@@ -18,6 +18,7 @@ import me.eldodebug.soar.management.mods.ModManager;
 import me.eldodebug.soar.utils.MathUtils;
 import me.eldodebug.soar.utils.SearchUtils;
 import net.minecraft.client.Minecraft;
+import net.minecraft.potion.PotionEffect;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.inventory.GuiChest;
 import net.minecraft.client.gui.inventory.GuiCrafting;
@@ -53,6 +54,49 @@ public class UiCapture {
      * 才有「草地/天空被糊开」的样子可以判读。</p>
      */
     private static final boolean WITH_WORLD = Boolean.getBoolean("soar.uicapture.world");
+
+    /** Short isolated capture of the HUD editor screen (background regression evidence). */
+    private static final boolean HUD_EDITOR = Boolean.getBoolean("soar.uicapture.hudeditor");
+
+    /** Short isolated capture of ModMenu -> Settings -> Appearance. */
+    private static final boolean APPEARANCE = Boolean.getBoolean("soar.uicapture.appearance");
+
+    /** Isolated world capture with temporary active potion effects (potion HUD verification). */
+    private static final boolean POTION = Boolean.getBoolean("soar.uicapture.potion");
+    /** Isolated world capture for world-space glass blur (own nametag in third person). */
+    private static final boolean GLASS = Boolean.getBoolean("soar.uicapture.glass");
+    /** Isolated world capture for the 3D target-info panel glass blur. */
+    private static final boolean TARGET_INFO = Boolean.getBoolean("soar.uicapture.targetinfo");
+    /** Isolated world capture: two overlapping nametags, checks draw order (near must be on top). */
+    private static final boolean TAG_ORDER = Boolean.getBoolean("soar.uicapture.tagorder");
+
+    /** Isolated main-menu drawer motion capture (never opens a real server/world). */
+    private static final boolean MAIN_MENU = Boolean.getBoolean("soar.uicapture.mainmenu");
+
+    /** Lightweight wall-clock timing of drawer open/close/switch, no screenshots. */
+    private static final boolean MM_TIME = Boolean.getBoolean("soar.uicapture.mmtime");
+    /** Capture the opening splash glide and the settled main menu only. */
+    private static final boolean SPLASH = Boolean.getBoolean("soar.uicapture.splash");
+    /** Single compact wallpaper card: open -> grid tile -> both sliders -> toggle via integrated image disc. */
+    private static final boolean BG_CARD = Boolean.getBoolean("soar.uicapture.bgcard");
+    /** Scrolled wallpaper grid: verify edge fade, bottom-row hover/click and scrollbar mapping. */
+    private static final boolean BG_SCROLL = Boolean.getBoolean("soar.uicapture.bgscroll");
+    /** Blur radius sweep across the 4px/10px iteration thresholds to verify smooth blending. */
+    private static final boolean BLUR_SWEEP = Boolean.getBoolean("soar.uicapture.blursweep");
+    /** Deterministic account-selector capture: open it once, wait until settled, screenshot. */
+    private static final boolean CHIPS = Boolean.getBoolean("soar.uicapture.chips");
+    /** Forced parallax corners + blur captures to verify edge behaviour. */
+    private static final boolean PARALLAX = Boolean.getBoolean("soar.uicapture.parallax");
+    /** Custom wallpaper PNG/JPG + filename persistence + reopen continuity. */
+    private static final boolean BG_CUST = Boolean.getBoolean("soar.uicapture.bgcust");
+    /** Wallpaper card open/close spring frame + value trace. */
+    private static final boolean BG_CLOSE = Boolean.getBoolean("soar.uicapture.bgclose");
+    /** Account dropdown layout + Add account card open/close capture. */
+    private static final boolean ACC_UI = Boolean.getBoolean("soar.uicapture.accui");
+    private static Float forcedParallaxX, forcedParallaxY;
+    public static Float forcedParallaxX() { return forcedParallaxX; }
+    public static Float forcedParallaxY() { return forcedParallaxY; }
+    public static void setForcedParallax(Float x, Float y) { forcedParallaxX = x; forcedParallaxY = y; }
 
     private static int tick;
 
@@ -102,6 +146,61 @@ public class UiCapture {
 
         Minecraft mc = Minecraft.getMinecraft();
 
+        if (MM_TIME && !WITH_WORLD) {
+            runMainMenuTiming(mc, tick);
+            return;
+        }
+
+        if (SPLASH && !WITH_WORLD) {
+            runSplashCapture(mc, tick);
+            return;
+        }
+
+        if (BG_CARD && !WITH_WORLD) {
+            runBgCardCapture(mc, tick);
+            return;
+        }
+
+        if (BG_SCROLL && !WITH_WORLD) {
+            runBgScrollCapture(mc, tick);
+            return;
+        }
+
+        if (PARALLAX && !WITH_WORLD) {
+            runParallaxCapture(mc, tick);
+            return;
+        }
+
+        if (BG_CUST && !WITH_WORLD) {
+            runBgCustCapture(mc, tick);
+            return;
+        }
+
+        if (BG_CLOSE && !WITH_WORLD) {
+            runBgCloseCapture(mc, tick);
+            return;
+        }
+
+        if (ACC_UI && !WITH_WORLD) {
+            runAccountUiCapture(mc, tick);
+            return;
+        }
+
+        if (BLUR_SWEEP && !WITH_WORLD) {
+            runBlurSweepCapture(mc, tick);
+            return;
+        }
+
+        if (CHIPS && !WITH_WORLD) {
+            runChipsCapture(mc, tick);
+            return;
+        }
+
+        if (MAIN_MENU && !WITH_WORLD) {
+            runMainMenuSequence(mc, tick);
+            return;
+        }
+
         // 看门狗：这套钩子只在无人值守的截图会话里开，窗口没人点关，跑完不退出
         // 就会一直空转到天亮（真挂过 5 小时）。6000 tick 约 5 分钟，远超正常
         // 流程（建世界最多等 2400 tick，截图序列 526 tick）。
@@ -134,11 +233,1224 @@ public class UiCapture {
             }
 
             seq++;
-            runSequence(mc, seq);
+            if (HUD_EDITOR) {
+                runHudEditorSequence(mc, seq);
+            } else if (APPEARANCE) {
+                runAppearanceSequence(mc, seq);
+            } else if (POTION) {
+                runPotionSequence(mc, seq);
+            } else if (GLASS) {
+                runGlassSequence(mc, seq);
+            } else if (TARGET_INFO) {
+                runTargetInfoSequence(mc, seq);
+            } else if (TAG_ORDER) {
+                runTagOrderSequence(mc, seq);
+            } else {
+                runSequence(mc, seq);
+            }
             return;
         }
 
         runSequence(mc, tick);
+    }
+
+    private static void runPotionSequence(Minecraft mc, int step) {
+        if (step == 12) {
+            mc.thePlayer.addPotionEffect(new PotionEffect(1, 120, 1));
+            mc.thePlayer.addPotionEffect(new PotionEffect(10, 400, 0));
+            mc.thePlayer.addPotionEffect(new PotionEffect(16, 1200, 0));
+            mc.thePlayer.addPotionEffect(new PotionEffect(5, 700, 0));
+            SoarLogger.info("[uicapture] potion effects added=" + mc.thePlayer.getActivePotionEffects().size());
+        } else if (step == 50) {
+            SoarLogger.info("[uicapture] potion shot a effects=" + mc.thePlayer.getActivePotionEffects().size());
+            shot("ui-potion-active-a");
+        } else if (step == 140) {
+            SoarLogger.info("[uicapture] potion shot b effects=" + mc.thePlayer.getActivePotionEffects().size());
+            shot("ui-potion-active-b");
+        } else if (step == 220) {
+            SoarLogger.info("[uicapture] potion shot c effects=" + mc.thePlayer.getActivePotionEffects().size());
+            shot("ui-potion-active-c");
+        } else if (step == 230) {
+            SoarLogger.info("[uicapture] potion capture finished");
+            shutdownNow();
+        }
+    }
+
+    /**
+     * 名牌层级隔离捕获：在同一视线上放一近一远两个假玩家，让两块名牌在屏幕上重叠。
+     * 近的那个必须画在上层（后画），用来验证「按距离从远到近排序」有没有生效。
+     */
+    private static void runTagOrderSequence(Minecraft mc, int step) {
+        try {
+            if (step == 10) {
+                me.eldodebug.soar.management.mods.impl.NametagsMod nt = null;
+                for (me.eldodebug.soar.management.mods.Mod m : me.eldodebug.soar.Soar.getInstance().getModManager().getMods()) {
+                    if (m instanceof me.eldodebug.soar.management.mods.impl.NametagsMod) {
+                        nt = (me.eldodebug.soar.management.mods.impl.NametagsMod) m;
+                        break;
+                    }
+                }
+                if (nt == null) {
+                    SoarLogger.info("[uicapture] tagorder: mod not found");
+                    shutdownNow();
+                    return;
+                }
+                nt.setToggled(true);
+
+                double yawRad = Math.toRadians(mc.thePlayer.rotationYaw);
+                double dx = -Math.sin(yawRad), dz = Math.cos(yawRad);
+
+                // 远的先放（对应"先生成"），近的后放；如果不排序就会按这个顺序画，远的盖住近的。
+                spawnFake(mc, "FarPlayer", dx * 6.0D, dz * 6.0D);
+                spawnFake(mc, "NearGuy", dx * 3.0D, dz * 3.0D);
+
+                mc.thePlayer.rotationPitch = 4.0F;
+                SoarLogger.info("[uicapture] tagorder: two fake players spawned");
+            } else if (step == 30) {
+                pinFakes(mc);
+                shot("ui-tagorder-a");
+            } else if (step == 45) {
+                pinFakes(mc);
+                shot("ui-tagorder-b");
+            } else if (step == 60) {
+                SoarLogger.info("[uicapture] tagorder capture finished");
+                shutdownNow();
+            }
+        } catch (Throwable t) {
+            SoarLogger.info("[uicapture] tagorder capture error at " + step + ": " + t);
+            t.printStackTrace();
+            shutdownNow();
+        }
+    }
+
+    private static void spawnFake(Minecraft mc, String name, double ox, double oz) {
+        net.minecraft.client.entity.EntityOtherPlayerMP other = new net.minecraft.client.entity.EntityOtherPlayerMP(
+                mc.theWorld, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), name));
+        other.setPosition(mc.thePlayer.posX + ox, mc.thePlayer.posY, mc.thePlayer.posZ + oz);
+        other.rotationYaw = mc.thePlayer.rotationYaw + 180.0F;
+        mc.theWorld.spawnEntityInWorld(other);
+    }
+
+    private static void pinFakes(Minecraft mc) {
+        for (Object o : mc.theWorld.loadedEntityList) {
+            if (o instanceof net.minecraft.client.entity.EntityOtherPlayerMP) {
+                net.minecraft.client.entity.EntityOtherPlayerMP e = (net.minecraft.client.entity.EntityOtherPlayerMP) o;
+                e.motionX = 0.0D; e.motionY = 0.0D; e.motionZ = 0.0D;
+            }
+        }
+    }
+
+    /**
+     * 目标信息 3D 面板的隔离捕获：在玩家正前方放一个假玩家，直接往 TargetInfoMod 里塞一条目标条目，
+     * 然后截图。用来确认面板的磨砂底严格贴合面板本体，不会在面板外糊出一大片。
+     */
+    private static void runTargetInfoSequence(Minecraft mc, int step) {
+        try {
+            if (step == 10) {
+                me.eldodebug.soar.management.mods.impl.TargetInfoMod ti = null;
+                for (me.eldodebug.soar.management.mods.Mod m : me.eldodebug.soar.Soar.getInstance().getModManager().getMods()) {
+                    if (m instanceof me.eldodebug.soar.management.mods.impl.TargetInfoMod) {
+                        ti = (me.eldodebug.soar.management.mods.impl.TargetInfoMod) m;
+                        break;
+                    }
+                }
+                if (ti == null) {
+                    SoarLogger.info("[uicapture] targetinfo: mod not found");
+                    shutdownNow();
+                    return;
+                }
+                ti.setToggled(true);
+                java.lang.reflect.Field follow = ti.getClass().getDeclaredField("followSetting");
+                follow.setAccessible(true);
+                ((me.eldodebug.soar.management.mods.settings.impl.BooleanSetting) follow.get(ti)).setToggled(true);
+
+                // 关掉名称标签：它也会贴一块玻璃，测量时会和目标信息面板的玻璃混在一起。
+                for (me.eldodebug.soar.management.mods.Mod m : me.eldodebug.soar.Soar.getInstance().getModManager().getMods()) {
+                    if (m instanceof me.eldodebug.soar.management.mods.impl.NametagsMod) {
+                        m.setToggled(false);
+                    }
+                }
+
+                net.minecraft.client.entity.EntityOtherPlayerMP other = new net.minecraft.client.entity.EntityOtherPlayerMP(
+                        mc.theWorld, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "BlurTarget"));
+                double yawRad = Math.toRadians(mc.thePlayer.rotationYaw);
+                double dx = -Math.sin(yawRad), dz = Math.cos(yawRad);
+                other.setPosition(mc.thePlayer.posX + dx * 4.0D, mc.thePlayer.posY, mc.thePlayer.posZ + dz * 4.0D);
+                other.rotationYaw = mc.thePlayer.rotationYaw + 180.0F;
+                mc.theWorld.spawnEntityInWorld(other);
+                mc.thePlayer.rotationPitch = 10.0F;
+
+                Class<?> entryClass = Class.forName("me.eldodebug.soar.management.mods.impl.TargetInfoMod$TargetEntry");
+                java.lang.reflect.Constructor<?> ctor = entryClass.getDeclaredConstructor(
+                        me.eldodebug.soar.management.mods.impl.TargetInfoMod.class,
+                        net.minecraft.client.entity.AbstractClientPlayer.class);
+                ctor.setAccessible(true);
+                Object entry = ctor.newInstance(ti, other);
+                setField(entryClass, entry, "lastHitTime", System.currentTimeMillis());
+                setField(entryClass, entry, "lastUpdate", System.currentTimeMillis());
+                setField(entryClass, entry, "progress", 1.0F);
+                setField(entryClass, entry, "hiding", Boolean.FALSE);
+                setField(entryClass, entry, "visible", Boolean.TRUE);
+                setField(entryClass, entry, "wasVisible", Boolean.TRUE);
+                setField(entryClass, entry, "occlusionAlpha", 1.0F);
+
+                java.lang.reflect.Field entriesField = ti.getClass().getDeclaredField("entries");
+                entriesField.setAccessible(true);
+                @SuppressWarnings("unchecked")
+                java.util.Map<Object, Object> map = (java.util.Map<Object, Object>) entriesField.get(ti);
+                map.put(other, entry);
+                SoarLogger.info("[uicapture] targetinfo: fake target spawned, entries=" + map.size());
+            } else if (step == 30) {
+                other_pin(mc);
+                shot("ui-targetinfo-a");
+            } else if (step == 45) {
+                other_pin(mc);
+                shot("ui-targetinfo-b");
+            } else if (step == 60) {
+                SoarLogger.info("[uicapture] targetinfo capture finished");
+                shutdownNow();
+            }
+        } catch (Throwable t) {
+            SoarLogger.info("[uicapture] targetinfo capture error at " + step + ": " + t);
+            t.printStackTrace();
+            shutdownNow();
+        }
+    }
+
+    /** 假玩家没有 AI，靠这里每帧把速度归零，避免它掉下去或被推动。 */
+    private static void other_pin(Minecraft mc) {
+        for (Object o : mc.theWorld.loadedEntityList) {
+            if (o instanceof net.minecraft.client.entity.EntityOtherPlayerMP) {
+                net.minecraft.client.entity.EntityOtherPlayerMP e = (net.minecraft.client.entity.EntityOtherPlayerMP) o;
+                e.motionX = 0.0D; e.motionY = 0.0D; e.motionZ = 0.0D;
+            }
+        }
+    }
+
+    private static void setField(Class<?> cls, Object target, String name, Object value) throws Exception {
+        java.lang.reflect.Field f = cls.getDeclaredField(name);
+        f.setAccessible(true);
+        f.set(target, value);
+    }
+
+    private static void runGlassSequence(Minecraft mc, int step) {
+        try {
+            if (step == 10) {
+                me.eldodebug.soar.management.mods.impl.NametagsMod nt = me.eldodebug.soar.management.mods.impl.NametagsMod.getInstance();
+                if (nt != null) {
+                    nt.setToggled(true);
+                    for (String field : new String[] { "ownNameSetting", "backgroundSetting", "healthSetting", "distanceSetting" }) {
+                        try {
+                            java.lang.reflect.Field f = nt.getClass().getDeclaredField(field);
+                            f.setAccessible(true);
+                            Object o = f.get(nt);
+                            if (o instanceof me.eldodebug.soar.management.mods.settings.impl.BooleanSetting) {
+                                ((me.eldodebug.soar.management.mods.settings.impl.BooleanSetting) o).setToggled(true);
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                }
+                mc.gameSettings.thirdPersonView = 1;
+                mc.thePlayer.rotationPitch = 35.0F;
+                SoarLogger.info("[uicapture] glass: nametags own-name on, third person, looking down");
+            } else if (step == 30) {
+                shot("ui-glass-nametag-a");
+            } else if (step == 45) {
+                shot("ui-glass-nametag-b");
+            } else if (step == 60) {
+                SoarLogger.info("[uicapture] glass capture finished");
+                shutdownNow();
+            }
+        } catch (Throwable t) {
+            SoarLogger.info("[uicapture] glass capture error at " + step + ": " + t);
+            shutdownNow();
+        }
+    }
+
+    private static void runAppearanceSequence(Minecraft mc, int step) {
+        if (step == 10) {
+            openMenu(mc);
+        } else if (step == 20) {
+            gotoCategory(mc, SettingCategory.class);
+        } else if (step == 50) {
+            if (mc.currentScreen instanceof GuiModMenu) {
+                GuiModMenu menu = (GuiModMenu) mc.currentScreen;
+                Category cat = menu.getCategoryByClass(SettingCategory.class);
+                float dx = cat.getX() + 24F + (cat.getWidth() - 48F) * 0.5F;
+                float dy = cat.getY() + 10F + 36F;
+                SoarLogger.info("[uicapture] appearance click design=" + dx + "," + dy + " cat=" + cat.getX() + "," + cat.getY() + " " + cat.getWidth());
+                menu.mouseClicked(menu.toScreenX(dx), menu.toScreenY(dy), 0);
+            }
+        } else if (step == 90) {
+            shot("ui-appearance");
+        } else if (step == 100) {
+            SoarLogger.info("[uicapture] appearance capture finished");
+            shutdownNow();
+        }
+    }
+
+    private static void runHudEditorSequence(Minecraft mc, int step) {
+        if (step == 10) {
+            mc.displayGuiScreen(new me.eldodebug.soar.gui.GuiEditHUD(true));
+            SoarLogger.info("[uicapture] opened HUD editor");
+        } else if (step == 45) {
+            shot("ui-hud-editor");
+        } else if (step == 55) {
+            SoarLogger.info("[uicapture] hud editor capture finished");
+            shutdownNow();
+        }
+    }
+
+    private static me.eldodebug.soar.gui.mainmenu.GuiSoarMainMenu mmMenu;
+
+    private static Object mmField(Object owner, String name) {
+        try {
+            java.lang.reflect.Field f = owner.getClass().getDeclaredField(name);
+            f.setAccessible(true);
+            return f.get(owner);
+        } catch (Throwable t) {
+            return "?";
+        }
+    }
+
+    private static float mmSpringValue(Object owner, String name) {
+        try {
+            Object sp = mmField(owner, name);
+            Object v = mmField(sp, "value");
+            if (v instanceof Number) return ((Number) v).floatValue();
+        } catch (Throwable ignored) {}
+        return Float.NaN;
+    }
+
+    private static float mmK(net.minecraft.client.gui.ScaledResolution sr) {
+        return Math.max(0.82F, Math.min(1.08F, sr.getScaledHeight() / 540F));
+    }
+
+    private static void mmLog(String tag) {
+        try {
+            net.minecraft.client.gui.ScaledResolution sr = new net.minecraft.client.gui.ScaledResolution(Minecraft.getMinecraft());
+            Object ov = mmMenu.getOverlayScene();
+            String ovName = ov == null ? "none" : ov.getClass().getSimpleName();
+            Object closing = ov == null ? "-" : mmField(ov, "closing");
+            Object initialized = ov == null ? "-" : mmField(ov, "initialized");
+            Object pending = mmField(mmMenu, "pendingOverlay");
+            String pendName = pending == null ? "none" : pending.getClass().getSimpleName();
+            Object openAccount = mmField(mmMenu, "openAccount");
+            me.eldodebug.soar.management.account.Account acc = Soar.getInstance().getAccountManager().getCurrentAccount();
+            String anim = "";
+            if(ov != null) {
+                Object gp = mmField(ov, "geometry");
+                Object pp = mmField(ov, "presence");
+                if(!(mmField(gp, "value") instanceof Number)) {
+                    gp = mmField(ov, "openSpring");
+                    pp = mmField(ov, "presenceSpring");
+                }
+                anim = " geom=" + mmField(gp, "value") + "/" + mmField(gp, "target")
+                    + " presence=" + mmField(pp, "value") + "/" + mmField(pp, "target");
+            }
+            SoarLogger.info("[uicapture] mm " + tag + " overlay=" + ovName + " closing=" + closing + " init=" + initialized
+                + " pending=" + pendName + " openAccount=" + openAccount + " account=" + (acc == null ? "none" : acc.getName())
+                + " scaled=" + sr.getScaledWidth() + "x" + sr.getScaledHeight() + anim);
+        } catch (Throwable t) {
+            SoarLogger.info("[uicapture] mm log failed " + t);
+        }
+    }
+
+    private static void mmClickAccountHeader(Minecraft mc, String tag) {
+        net.minecraft.client.gui.ScaledResolution sr = new net.minecraft.client.gui.ScaledResolution(mc);
+        float k = mmK(sr);
+        int x = Math.round(45F * k);
+        int y = Math.round(30F * k);
+        SoarLogger.info("[uicapture] mm click account header " + tag + " at " + x + "," + y);
+        mmLog(tag + "-before");
+        mmMenu.mouseClicked(x, y, 0);
+        mmLog(tag + "-after");
+    }
+
+    private static void mmClickAddAccount(Minecraft mc, String tag) {
+        try {
+            net.minecraft.client.gui.ScaledResolution sr = new net.minecraft.client.gui.ScaledResolution(mc);
+            Soar instance = Soar.getInstance();
+            java.lang.reflect.Method m = mmMenu.getClass().getDeclaredMethod("accountChipLayout",
+                    me.eldodebug.soar.management.account.AccountManager.class,
+                    me.eldodebug.soar.management.nanovg.NanoVGManager.class,
+                    net.minecraft.client.gui.ScaledResolution.class,
+                    me.eldodebug.soar.management.account.Account.class);
+            m.setAccessible(true);
+            Object layout = m.invoke(mmMenu, instance.getAccountManager(), instance.getNanoVGManager(), sr,
+                    instance.getAccountManager().getCurrentAccount());
+            float addX = ((Number) mmField(layout, "addX")).floatValue();
+            float addW = ((Number) mmField(layout, "addW")).floatValue();
+            float hy = ((Number) mmField(layout, "hy")).floatValue();
+            float hh = ((Number) mmField(layout, "headerH")).floatValue();
+            int x = Math.round(addX + addW * 0.5F), y = Math.round(hy + hh * 0.5F);
+            SoarLogger.info("[uicapture] mm click add-account chip " + tag + " at " + x + "," + y + " w=" + addW);
+            mmLog(tag + "-before");
+            mmMenu.mouseClicked(x, y, 0);
+            mmLog(tag + "-after");
+        } catch(Throwable t) {
+            SoarLogger.info("[uicapture] mm add-account chip click failed " + t + ", fallback openOverlay");
+            if(mmMenu.getOverlayScene() == null) {
+                mmMenu.openOverlay(mmMenu.getSceneByClass(me.eldodebug.soar.gui.mainmenu.impl.AccountScene.class), 0F, 0F);
+            }
+        }
+    }
+
+    private static void mmClickWallpaperButton(Minecraft mc, String tag) {
+        net.minecraft.client.gui.ScaledResolution sr = new net.minecraft.client.gui.ScaledResolution(mc);
+        float size = mmMenu.topButtonSize(sr);
+        int x = Math.round(mmMenu.wallpaperButtonX(sr) + size * 0.5F);
+        int y = Math.round(mmMenu.wallpaperButtonY(sr) + size * 0.5F);
+        SoarLogger.info("[uicapture] mm click wallpaper button " + tag + " at " + x + "," + y);
+        mmLog(tag + "-before");
+        mmMenu.mouseClicked(x, y, 0);
+        mmLog(tag + "-after");
+    }
+
+    private static void mmDirectClose(String tag) {
+        Object ov = mmMenu.getOverlayScene();
+        SoarLogger.info("[uicapture] mm direct close " + tag + " overlay=" + (ov == null ? "none" : ov.getClass().getSimpleName()));
+        mmLog(tag + "-before");
+        if (ov instanceof me.eldodebug.soar.gui.mainmenu.impl.AccountScene) {
+            ((me.eldodebug.soar.gui.mainmenu.impl.AccountScene) ov).closeOverlay();
+        } else if (ov instanceof me.eldodebug.soar.gui.mainmenu.impl.BackgroundScene) {
+            ((me.eldodebug.soar.gui.mainmenu.impl.BackgroundScene) ov).closeOverlay();
+        }
+        mmLog(tag + "-after");
+    }
+
+    private static float mmUiScale(net.minecraft.client.gui.ScaledResolution sr, float cardW, float cardH) {
+        float u = Math.max(0.78F, Math.min(1.08F, sr.getScaledHeight() / 390F));
+        float fitW = (sr.getScaledWidth() - 24F) / cardW;
+        float fitH = (sr.getScaledHeight() - 40F) / cardH;
+        u = Math.min(u, Math.max(0.5F, Math.min(fitW, fitH)));
+        return Math.max(0.5F, u);
+    }
+
+    private static void mmClickAccountTab(Minecraft mc, int index) {
+        Object ov = mmMenu.getOverlayScene();
+        if (!(ov instanceof me.eldodebug.soar.gui.mainmenu.impl.AccountScene)) {
+            SoarLogger.info("[uicapture] mm tab click skipped, overlay=" + (ov == null ? "none" : ov.getClass().getSimpleName()));
+            return;
+        }
+        net.minecraft.client.gui.ScaledResolution sr = new net.minecraft.client.gui.ScaledResolution(mc);
+        float u = mmUiScale(sr, 228F, 400F);
+        float k = mmK(sr);
+        float px = 12F;
+        float py = Math.max(32F * k + 6F, (sr.getScaledHeight() - 400F * u) * 0.5F);
+        // local tab centers: tx = PAD 9 + i * (TAB_W 48 + TAB_GAP 6), center +24 = 33 + 54*i; y = 46 + 20 = 66
+        int x = Math.round(px + (33F + 54F * index) * u);
+        int y = Math.round(py + 66F * u);
+        SoarLogger.info("[uicapture] mm click account tab " + index + " at " + x + "," + y + " panel=" + px + "," + py + " u=" + u);
+        mmMenu.mouseClicked(x, y, 0);
+        SoarLogger.info("[uicapture] mm account tab active=" + mmField(ov, "activeTab"));
+    }
+
+    private static void mmSetOfflineName(Minecraft mc, String name) {
+        Object ov = mmMenu.getOverlayScene();
+        if (!(ov instanceof me.eldodebug.soar.gui.mainmenu.impl.AccountScene)) return;
+        me.eldodebug.soar.gui.mainmenu.impl.AccountScene acc = (me.eldodebug.soar.gui.mainmenu.impl.AccountScene) ov;
+        acc.textBox.setText(name);
+        SoarLogger.info("[uicapture] mm offline name set=" + acc.textBox.getText());
+    }
+
+    private static void mmClickOfflineLogin(Minecraft mc) {
+        Object ov = mmMenu.getOverlayScene();
+        if (!(ov instanceof me.eldodebug.soar.gui.mainmenu.impl.AccountScene)) {
+            SoarLogger.info("[uicapture] mm offline login skipped");
+            return;
+        }
+        net.minecraft.client.gui.ScaledResolution sr = new net.minecraft.client.gui.ScaledResolution(mc);
+        float u = mmUiScale(sr, 228F, 400F);
+        float k = mmK(sr);
+        float px = 12F;
+        float py = Math.max(32F * k + 6F, (sr.getScaledHeight() - 400F * u) * 0.5F);
+        // login button center local: x = PAD 9 + INNER 210/2 = 114; y = 200 + 20 = 220
+        int x = Math.round(px + 114F * u);
+        int y = Math.round(py + 220F * u);
+        SoarLogger.info("[uicapture] mm click offline login at " + x + "," + y);
+        mmLog("offline-login-before");
+        mmMenu.mouseClicked(x, y, 0);
+        mmLog("offline-login-after");
+    }
+
+    private static void runSplashCapture(Minecraft mc, int step) {
+        try {
+            if (step == 12) {
+                mmMenu = new me.eldodebug.soar.gui.mainmenu.GuiSoarMainMenu();
+                mc.displayGuiScreen(mmMenu);
+            } else if (step >= 13 && step <= 34) {
+                shot(mmSeq("splash", step - 12));
+            } else if (step == 36) {
+                SoarLogger.info("[uicapture] splash capture finished");
+                shutdownNow();
+            }
+        } catch (Throwable t) {
+            SoarLogger.info("[uicapture] splash capture error at " + step + ": " + t);
+            shutdownNow();
+        }
+    }
+
+    private static float mmBgK(net.minecraft.client.gui.ScaledResolution sr) {
+        return Math.max(0.82F, Math.min(1.08F, sr.getScaledHeight() / 540F));
+    }
+
+    /** final grown card: left=closeRight-228k, top=10k; returns {left, top, k}. */
+    private static float[] mmBgCardRect(net.minecraft.client.gui.ScaledResolution sr) {
+        float k = mmBgK(sr);
+        float btn = mmMenu.topButtonSize(sr);
+        float closeRight = mmMenu.wallpaperButtonX(sr) + 4F * k + 2F * btn;
+        return new float[] { closeRight - 228F * k, 10F * k, k };
+    }
+
+    private static void mmClickBgLocal(Minecraft mc, float lx, float ly, String tag) {
+        net.minecraft.client.gui.ScaledResolution sr = new net.minecraft.client.gui.ScaledResolution(mc);
+        float[] r = mmBgCardRect(sr);
+        int x = Math.round(r[0] + lx * r[2]), y = Math.round(r[1] + ly * r[2]);
+        SoarLogger.info("[uicapture] bg click local " + tag + " at " + x + "," + y + " local=" + lx + "," + ly);
+        mmLog(tag + "-before");
+        mmMenu.mouseClicked(x, y, 0);
+        mmLog(tag + "-after");
+    }
+
+    private static void mmLogBgValues(String tag) {
+        try {
+            me.eldodebug.soar.management.profile.mainmenu.BackgroundManager bm =
+                    Soar.getInstance().getProfileManager().getBackgroundManager();
+            Object cur = bm.getCurrentBackground();
+            String curName = cur == null ? "none" : ((me.eldodebug.soar.management.profile.mainmenu.impl.Background) cur).getName();
+            Object ov = mmMenu.getOverlayScene();
+            String view = "none";
+            if (ov instanceof me.eldodebug.soar.gui.mainmenu.impl.BackgroundScene) {
+                Object fv = mmField(ov, "view");
+                if (fv != null) view = String.valueOf(fv);
+            }
+            int curId = cur instanceof me.eldodebug.soar.management.profile.mainmenu.impl.Background
+                    ? ((me.eldodebug.soar.management.profile.mainmenu.impl.Background) cur).getId() : -1;
+            SoarLogger.info("[uicapture] bg values " + tag + " view=" + view + " current=" + curName + " id=" + curId
+                    + " overlay=" + bm.getOverlayOpacity() + " blur=" + bm.getBlurRadius());
+        } catch(Throwable t) {
+            SoarLogger.info("[uicapture] bg values log failed " + t);
+        }
+    }
+
+    private static void runBgCardCapture(Minecraft mc, int step) {
+        try {
+            if(step == 20) {
+                mmMenu = new me.eldodebug.soar.gui.mainmenu.GuiSoarMainMenu();
+                mc.displayGuiScreen(mmMenu);
+                mmLog("bg-card-created");
+            } else if(mmMenu == null || mc.currentScreen != mmMenu) {
+                return;
+            } else if(step == 60) {
+                mmClickWallpaperButton(mc, "card-open");
+            } else if(step == 112) {
+                mmLog("bg-card-open");
+                mmLogBgValues("initial");
+                shot("bg-card");
+            } else if(step == 120) {
+                // wallpaper card (height 153): second tile row0 col1 center x=168, y=69
+                mmClickBgLocal(mc, 168F, 69F, "tile-second");
+            } else if(step == 136) {
+                mmLogBgValues("after-tile");
+            } else if(step == 150) {
+                // header pill on the right of the wallpaper card: switch to the effects card
+                mmClickBgLocal(mc, 194F, 20F, "open-effects");
+            } else if(step >= 151 && step <= 160) {
+                shot(mmSeq("bg-switch", step - 150));
+            } else if(step == 172) {
+                mmLogBgValues("after-open-effects");
+                shot("bg-effects");
+            } else if(step == 186) {
+                // effects card (height 153): overlay slider at 60% (track x=18..210, y=SLIDER1_Y+20=73)
+                mmClickBgLocal(mc, 133.2F, 73F, "overlay-slider");
+            } else if(step == 202) {
+                mmLogBgValues("after-overlay");
+            } else if(step == 216) {
+                // blur slider at 30% (y=SLIDER2_Y+20=119)
+                mmClickBgLocal(mc, 75.6F, 119F, "blur-slider");
+            } else if(step == 232) {
+                mmLogBgValues("after-blur");
+                shot("bg-effects-adjusted");
+            } else if(step == 248) {
+                // header pill on the effects card: back to wallpaper card
+                mmClickBgLocal(mc, 194F, 20F, "back-to-wallpaper");
+            } else if(step == 270) {
+                mmLogBgValues("after-back-wallpaper");
+            } else if(step == 286) {
+                mmClickBgLocal(mc, 21F, 20F, "integrated-icon-close");
+            } else if(step == 346) {
+                mmLog("bg-card-closed");
+                mmLogBgValues("after-close");
+                shot("bg-card-closed");
+            } else if(step == 354) {
+                SoarLogger.info("[uicapture] bg card sequence finished");
+                shutdownNow();
+            }
+        } catch(Throwable t) {
+            SoarLogger.info("[uicapture] bg card error at " + step + ": " + t);
+            shutdownNow();
+        }
+    }
+
+    private static void mmSetBgScroll(float value) {
+        try {
+            Object ov = mmMenu.getOverlayScene();
+            java.lang.reflect.Field f = ov.getClass().getDeclaredField("scroll");
+            f.setAccessible(true);
+            Object sc = f.get(ov);
+            java.lang.reflect.Method m = sc.getClass().getMethod("setScrollPosition", float.class);
+            m.invoke(sc, value);
+            SoarLogger.info("[uicapture] bg scroll position set to " + value);
+        } catch (Throwable t) {
+            SoarLogger.info("[uicapture] bg scroll set failed " + t);
+        }
+    }
+
+    private static void runBgScrollCapture(Minecraft mc, int step) {
+        try {
+            if(step == 20) {
+                mmMenu = new me.eldodebug.soar.gui.mainmenu.GuiSoarMainMenu();
+                mc.displayGuiScreen(mmMenu);
+                mmLog("bg-scroll-created");
+            } else if(mmMenu == null || mc.currentScreen != mmMenu) {
+                return;
+            } else if(step == 60) {
+                mmClickWallpaperButton(mc, "scroll-open");
+            } else if(step == 112) {
+                me.eldodebug.soar.management.profile.mainmenu.BackgroundManager bm =
+                        Soar.getInstance().getProfileManager().getBackgroundManager();
+                java.util.concurrent.CopyOnWriteArrayList<me.eldodebug.soar.management.profile.mainmenu.impl.Background> list = bm.getBackgrounds();
+                me.eldodebug.soar.management.profile.mainmenu.impl.Background fox = bm.getBackgroundById(0);
+                int addIdx = list.indexOf(bm.getBackgroundById(999));
+                for(int i = 0; i < 8; i++) {
+                    list.add(addIdx, fox);
+                }
+                bm.setCurrentBackground(bm.getBackgroundById(1));
+                SoarLogger.info("[uicapture] bg scroll seeded count=" + list.size() + " current=Night id=1");
+                mmLogBgValues("scroll-seeded");
+                mmSetBgScroll(-100F);
+            } else if(step == 152) {
+                mmLogBgValues("scroll-mid");
+                shot("bg-scrolled-mid");
+                mmSetBgScroll(-208F);
+            } else if(step == 192) {
+                mmLogBgValues("scroll-bottom-before");
+                shot("bg-scrolled-bottom");
+            } else if(step == 204) {
+                // bottom row, left tile center while scrolled to max (-208): local x=60, y=121
+                mmClickBgLocal(mc, 60F, 121F, "bottom-left-tile");
+            } else if(step == 220) {
+                mmLogBgValues("scroll-bottom-after");
+                shot("bg-scrolled-selected");
+            } else if(step == 246) {
+                SoarLogger.info("[uicapture] bg scroll sequence finished");
+                shutdownNow();
+            }
+        } catch(Throwable t) {
+            SoarLogger.info("[uicapture] bg scroll error at " + step + ": " + t);
+            shutdownNow();
+        }
+    }
+
+    private static void runParallaxCapture(Minecraft mc, int step) {
+        try {
+            if (step == 20) {
+                mmMenu = new me.eldodebug.soar.gui.mainmenu.GuiSoarMainMenu();
+                mc.displayGuiScreen(mmMenu);
+                me.eldodebug.soar.management.profile.mainmenu.BackgroundManager bm = Soar.getInstance().getProfileManager().getBackgroundManager();
+                bm.setCurrentBackground(bm.getBackgroundById(0));
+                bm.setOverlayOpacity(0F);
+                bm.setBlurRadius(1.6F);
+                UiCapture.setForcedParallax(0F, 0F);
+                SoarLogger.info("[uicapture] parallax forced 0,0 blur=1.6");
+            } else if (mmMenu == null || mc.currentScreen != mmMenu) {
+                return;
+            } else if (step == 100) {
+                shot("parallax-left-bottom");
+            } else if (step == 104) {
+                UiCapture.setForcedParallax(1F, 1F);
+            } else if (step == 184) {
+                shot("parallax-right-top");
+            } else if (step == 188) {
+                UiCapture.setForcedParallax(0F, 1F);
+                Soar.getInstance().getProfileManager().getBackgroundManager().setBlurRadius(4.0F);
+            } else if (step == 268) {
+                shot("parallax-left-top-blur4");
+            } else if (step == 272) {
+                UiCapture.setForcedParallax(1F, 0F);
+                Soar.getInstance().getProfileManager().getBackgroundManager().setBlurRadius(1.6F);
+            } else if (step == 352) {
+                shot("parallax-right-bottom-blur1_6");
+                SoarLogger.info("[uicapture] parallax capture finished");
+            } else if (step == 360) {
+                shutdownNow();
+            }
+        } catch (Throwable t) {
+            SoarLogger.info("[uicapture] parallax capture error at " + step + ": " + t);
+            shutdownNow();
+        }
+    }
+
+    private static float[] mmBgTileLocal(int index) {
+        float tileW = (228F - 18F - 6F) / 2F;
+        float x = 9F + (index % 2) * (tileW + 6F) + tileW * 0.5F;
+        float y = 46F + (index / 2) * 52F + 23F;
+        return new float[] { x, y };
+    }
+
+    private static int mmFindJpgIndex(me.eldodebug.soar.management.profile.mainmenu.BackgroundManager bm) {
+        java.util.List<me.eldodebug.soar.management.profile.mainmenu.impl.Background> list = bm.getBackgrounds();
+        for (int i = 0; i < list.size(); i++) {
+            me.eldodebug.soar.management.profile.mainmenu.impl.Background b = list.get(i);
+            if (b instanceof me.eldodebug.soar.management.profile.mainmenu.impl.CustomBackground) {
+                String fn = ((me.eldodebug.soar.management.profile.mainmenu.impl.CustomBackground) b).getImage().getName().toLowerCase(java.util.Locale.ROOT);
+                if (fn.endsWith(".jpg") || fn.endsWith(".jpeg")) return i;
+            }
+        }
+        return -1;
+    }
+
+    private static void mmLogChipLayout(String tag) {
+        try {
+            net.minecraft.client.gui.ScaledResolution sr = new net.minecraft.client.gui.ScaledResolution(Minecraft.getMinecraft());
+            Soar instance = Soar.getInstance();
+            java.lang.reflect.Method m = mmMenu.getClass().getDeclaredMethod("accountChipLayout",
+                    me.eldodebug.soar.management.account.AccountManager.class,
+                    me.eldodebug.soar.management.nanovg.NanoVGManager.class,
+                    net.minecraft.client.gui.ScaledResolution.class,
+                    me.eldodebug.soar.management.account.Account.class);
+            m.setAccessible(true);
+            Object L = m.invoke(mmMenu, instance.getAccountManager(), instance.getNanoVGManager(), sr, instance.getAccountManager().getCurrentAccount());
+            float addX = ((Number) mmField(L, "addX")).floatValue();
+            float addW = ((Number) mmField(L, "addW")).floatValue();
+            float hy = ((Number) mmField(L, "hy")).floatValue();
+            float hh = ((Number) mmField(L, "headerH")).floatValue();
+            float[] xs = (float[]) mmField(L, "xs");
+            float[] ys = (float[]) mmField(L, "ys");
+            float[] ws = (float[]) mmField(L, "widths");
+            StringBuilder sb = new StringBuilder();
+            if (xs != null) for (int i = 0; i < xs.length; i++) sb.append("[").append(i).append(" x=").append(xs[i]).append(" y=").append(ys[i]).append(" w=").append(ws[i]).append("] ");
+            SoarLogger.info("[uicapture] chips " + tag + " mainHy=" + hy + " h=" + hh + " add=(" + addX + "," + hy + "," + addW + ") others=" + sb);
+        } catch (Throwable t) { SoarLogger.info("[uicapture] chips log failed " + t); }
+    }
+
+    private static void runAccountUiCapture(Minecraft mc, int step) {
+        try {
+            if (step == 20) {
+                mmMenu = new me.eldodebug.soar.gui.mainmenu.GuiSoarMainMenu();
+                mc.displayGuiScreen(mmMenu);
+            } else if (mmMenu == null || mc.currentScreen != mmMenu) {
+                return;
+            } else if (step == 90) {
+                mmLog("accui-mainmenu");
+                shot("acc-mainmenu");
+            } else if (step == 100) {
+                mmClickAccountHeader(mc, "accui-open-drop");
+            } else if (step == 160) {
+                mmLogChipLayout("expanded");
+                mmLog("accui-dropdown-open");
+                shot("acc-dropdown-open");
+            } else if (step == 170) {
+                net.minecraft.client.gui.ScaledResolution sr = new net.minecraft.client.gui.ScaledResolution(mc);
+                float[] r = mmMenu.addAccountChipRect(sr);
+                int ax = Math.round(r[0] + r[2] * 0.5F), ay = Math.round(r[1] + r[3] * 0.5F);
+                SoarLogger.info("[uicapture] click add account chip rect=(" + r[0] + "," + r[1] + "," + r[2] + "," + r[3] + ") at " + ax + "," + ay);
+                mmMenu.mouseClicked(ax, ay, 0);
+            } else if (step >= 173 && step <= 263 && (step - 173) % 6 == 0) {
+                Object ov = mmMenu.getOverlayScene();
+                if (ov != null) {
+                    SoarLogger.info("[uicapture] accopenframe step=" + step + " geom=" + mmSpringValue(ov, "geometry") + " retract=" + mmSpringValue(ov, "retractSpring") + " presence=" + mmSpringValue(ov, "presence"));
+                }
+                shot(mmSeq("acc-open", (step - 173) / 6 + 1));
+            } else if (step == 270) {
+                mmLog("accui-opened");
+                shot("acc-open-steady");
+            } else if (step == 280) {
+                Object ov = mmMenu.getOverlayScene();
+                if (ov instanceof me.eldodebug.soar.gui.mainmenu.impl.AccountScene) {
+                    SoarLogger.info("[uicapture] accui close start geom=" + mmSpringValue(ov, "geometry"));
+                    ((me.eldodebug.soar.gui.mainmenu.impl.AccountScene) ov).closeOverlay();
+                }
+            } else if (step >= 283 && step <= 361 && (step - 283) % 6 == 0) {
+                Object ov = mmMenu.getOverlayScene();
+                if (ov != null) {
+                    SoarLogger.info("[uicapture] acccloseframe step=" + step + " geom=" + mmSpringValue(ov, "geometry") + " retract=" + mmSpringValue(ov, "retractSpring") + " presence=" + mmSpringValue(ov, "presence") + " closing=" + mmField(ov, "closing"));
+                } else {
+                    SoarLogger.info("[uicapture] acccloseframe step=" + step + " overlay=none");
+                }
+                shot(mmSeq("acc-close", (step - 283) / 6 + 1));
+            } else if (step == 370) {
+                mmLog("accui-closed");
+                shot("acc-closed");
+            } else if (step == 380) {
+                SoarLogger.info("[uicapture] acc ui capture finished");
+                shutdownNow();
+            }
+        } catch (Throwable t) {
+            SoarLogger.info("[uicapture] acc ui capture error at " + step + ": " + t);
+            shutdownNow();
+        }
+    }
+
+    private static void runBgCloseCapture(Minecraft mc, int step) {
+        try {
+            if (step == 20) {
+                mmMenu = new me.eldodebug.soar.gui.mainmenu.GuiSoarMainMenu();
+                mc.displayGuiScreen(mmMenu);
+            } else if (mmMenu == null || mc.currentScreen != mmMenu) {
+                return;
+            } else if (step == 60) {
+                mmClickWallpaperButton(mc, "anim-open");
+            } else if (step >= 61 && step <= 120 && (step % 2 == 1)) {
+                Object ov = mmMenu.getOverlayScene();
+                if (ov != null) {
+                    SoarLogger.info("[uicapture] openframe step=" + step + " open=" + mmSpringValue(ov, "openSpring") + " retract=" + mmSpringValue(ov, "retractSpring") + " presence=" + mmSpringValue(ov, "presenceSpring"));
+                }
+                shot(mmSeq("bg-open", (step - 61) / 2 + 1));
+            } else if (step == 140) {
+                mmClickBgLocal(mc, 21F, 20F, "anim-close");
+            } else if (step >= 141 && step <= 220 && (step % 2 == 1)) {
+                Object ov = mmMenu.getOverlayScene();
+                if (ov != null) {
+                    SoarLogger.info("[uicapture] closeframe step=" + step + " open=" + mmSpringValue(ov, "openSpring") + " retract=" + mmSpringValue(ov, "retractSpring") + " presence=" + mmSpringValue(ov, "presenceSpring") + " closing=" + mmField(ov, "closing"));
+                } else {
+                    SoarLogger.info("[uicapture] closeframe step=" + step + " overlay=none");
+                }
+                shot(mmSeq("bg-close", (step - 141) / 2 + 1));
+            } else if (step == 230) {
+                SoarLogger.info("[uicapture] bg close capture finished");
+                shutdownNow();
+            }
+        } catch (Throwable t) {
+            SoarLogger.info("[uicapture] bg close capture error at " + step + ": " + t);
+            shutdownNow();
+        }
+    }
+
+    private static void runBgCustCapture(Minecraft mc, int step) {
+        try {
+            if (step == 20) {
+                mmMenu = new me.eldodebug.soar.gui.mainmenu.GuiSoarMainMenu();
+                mc.displayGuiScreen(mmMenu);
+            } else if (mmMenu == null) {
+                return;
+            }
+            if (step == 60) {
+                mmClickWallpaperButton(mc, "cust-open");
+            } else if (step == 112) {
+                mmLogBgValues("cust-grid");
+                shot("bg-cust-grid");
+                me.eldodebug.soar.management.profile.mainmenu.BackgroundManager bm = Soar.getInstance().getProfileManager().getBackgroundManager();
+                StringBuilder sb = new StringBuilder();
+                int i = 0;
+                for (me.eldodebug.soar.management.profile.mainmenu.impl.Background b : bm.getBackgrounds()) {
+                    sb.append(i).append('=').append(b.getName()).append('#').append(b.getId()).append("; ");
+                    i++;
+                }
+                SoarLogger.info("[uicapture] bg list " + sb);
+            } else if (step == 120) {
+                me.eldodebug.soar.management.profile.mainmenu.BackgroundManager bm = Soar.getInstance().getProfileManager().getBackgroundManager();
+                int jpgIndex = mmFindJpgIndex(bm);
+                int total = bm.getBackgrounds().size();
+                SoarLogger.info("[uicapture] jpg tile index=" + jpgIndex + " total=" + total);
+                if (jpgIndex >= 0) {
+                    int row = jpgIndex / 2;
+                    float content = ((total + 1) / 2) * 52F - 6F;
+                    float maxScroll = Math.max(0F, content - 98F);
+                    float want = Math.min(maxScroll, Math.max(0F, row * 52F));
+                    SoarLogger.info("[uicapture] jpg row=" + row + " maxScroll=" + maxScroll + " scrollSet=-" + want);
+                    if (want > 0.5F) mmSetBgScroll(-want);
+                }
+            } else if (step == 176) {
+                me.eldodebug.soar.management.profile.mainmenu.BackgroundManager bm = Soar.getInstance().getProfileManager().getBackgroundManager();
+                int jpgIndex = mmFindJpgIndex(bm);
+                if (jpgIndex >= 0) {
+                    float[] tp = mmBgTileLocal(jpgIndex);
+                    Object ov = mmMenu.getOverlayScene();
+                    Object sc = mmField(ov, "scroll");
+                    Object sv = mmField(sc, "value");
+                    // Scroll.getValue() returns the SimpleAnimation value, not the raw field: use known scroll target instead.
+                    float scrollVal = 0F;
+                    try {
+                        java.lang.reflect.Method gm = sc.getClass().getMethod("getValue");
+                        Object gv = gm.invoke(sc);
+                        if (gv instanceof Number) scrollVal = ((Number) gv).floatValue();
+                    } catch (Throwable ignored) {}
+                    float sy = 23F + scrollVal + 46F + (jpgIndex / 2) * 52F;
+                    SoarLogger.info("[uicapture] click jpg tile index=" + jpgIndex + " local=" + tp[0] + "," + sy + " scrollValue=" + scrollVal);
+                    mmClickBgLocal(mc, tp[0], sy, "custom-jpg-tile");
+                }
+            } else if (step == 192) {
+                mmLogBgValues("after-custom-jpg-click");
+                me.eldodebug.soar.management.profile.mainmenu.BackgroundManager bm = Soar.getInstance().getProfileManager().getBackgroundManager();
+                me.eldodebug.soar.management.profile.mainmenu.impl.Background cur = bm.getCurrentBackground();
+                String curFile = cur instanceof me.eldodebug.soar.management.profile.mainmenu.impl.CustomBackground
+                        ? ((me.eldodebug.soar.management.profile.mainmenu.impl.CustomBackground) cur).getImage().getName() : "";
+                java.io.File df = new java.io.File(Soar.getInstance().getFileManager().getProfileDir(), "Default.json");
+                java.io.FileReader reader = new java.io.FileReader(df);
+                com.google.gson.JsonObject root;
+                try {
+                    root = new com.google.gson.JsonParser().parse(reader).getAsJsonObject();
+                } finally {
+                    reader.close();
+                }
+                com.google.gson.JsonObject app = root.getAsJsonObject("Appearance");
+                String savedFile = app.has("BackgroundFile") ? app.get("BackgroundFile").getAsString() : "<missing>";
+                int savedId = app.has("Background") ? app.get("Background").getAsInt() : -1;
+                boolean ok = !curFile.isEmpty() && curFile.equals(savedFile);
+                SoarLogger.info("[uicapture] IMMEDIATE_SAVE " + (ok ? "OK" : "FAIL") + " diskFile=" + savedFile + " currentFile=" + curFile + " diskId=" + savedId);
+                shot("bg-cust-applied-grid");
+            } else if (step == 198) {
+                net.minecraft.client.gui.ScaledResolution sr = new net.minecraft.client.gui.ScaledResolution(mc);
+                float sw = sr.getScaledWidth(), sh = sr.getScaledHeight();
+                float u = me.eldodebug.soar.gui.mainmenu.impl.MainScene.uiScale(sw, sh);
+                int sx = Math.round(sw * 0.5F), sy = Math.round(sh * 0.5F + 8F * u);
+                SoarLogger.info("[uicapture] outside click on singleplayer center screen=" + sx + "," + sy);
+                mmMenu.mouseClicked(sx, sy, 0);
+            } else if (step == 206) {
+                boolean stayed = mc.currentScreen == mmMenu;
+                SoarLogger.info("[uicapture] OUTSIDE_CLICK " + (stayed ? "OK" : "FAIL") + " screen=" + (mc.currentScreen == null ? "null" : mc.currentScreen.getClass().getSimpleName()));
+                if (mc.currentScreen != mmMenu) mc.displayGuiScreen(mmMenu);
+            } else if (step == 290) {
+                SoarLogger.info("[uicapture] overlay after retract=" + (mmMenu.getOverlayScene() == null ? "none" : mmMenu.getOverlayScene().getClass().getSimpleName()));
+                mmMenu.openOverlay(mmMenu.getSceneByClass(me.eldodebug.soar.gui.mainmenu.impl.BackgroundScene.class), 0F, 0F);
+            } else if (step == 350) {
+                me.eldodebug.soar.gui.mainmenu.MainMenuScene ov = mmMenu.getOverlayScene();
+                if (ov instanceof me.eldodebug.soar.gui.mainmenu.impl.BackgroundScene) {
+                    me.eldodebug.soar.gui.mainmenu.impl.BackgroundScene bs = (me.eldodebug.soar.gui.mainmenu.impl.BackgroundScene) ov;
+                    bs.closeOverlay();
+                    java.lang.reflect.Field rf = bs.getClass().getDeclaredField("retractSpring");
+                    rf.setAccessible(true);
+                    Object sp = rf.get(bs);
+                    java.lang.reflect.Field tf = sp.getClass().getField("target");
+                    tf.setFloat(sp, 0F);
+                    java.lang.reflect.Method upd = sp.getClass().getMethod("update", float.class);
+                    upd.invoke(sp, 0.04F);
+                    upd.invoke(sp, 0.04F);
+                    upd.invoke(sp, 0.04F);
+                    float midValue = mmSpringValue(bs, "retractSpring");
+                    bs.openOverlayAt(0F, 0F);
+                    float after = mmSpringValue(bs, "openSpring");
+                    Object closing = mmField(bs, "closing");
+                    float diff = Math.abs(after - midValue);
+                    SoarLogger.info("[uicapture] REOPEN_CONTINUITY " + (diff < 0.0001F && Boolean.FALSE.equals(closing) && midValue > 0F ? "OK" : "FAIL")
+                            + " midValue=" + midValue + " after=" + after + " diff=" + diff + " closing=" + closing);
+                } else {
+                    SoarLogger.info("[uicapture] REOPEN_CONTINUITY FAIL overlay=" + (ov == null ? "null" : ov.getClass().getSimpleName()));
+                }
+            } else if (step == 400) {
+                mmLogBgValues("after-reopen");
+                shot("bg-cust-reopened");
+            } else if (step == 410) {
+                SoarLogger.info("[uicapture] bg custom sequence finished");
+                shutdownNow();
+            }
+        } catch (Throwable t) {
+            SoarLogger.info("[uicapture] bg custom error at " + step + ": " + t);
+            shutdownNow();
+        }
+    }
+
+    private static void runBlurSweepCapture(Minecraft mc, int step) {
+        try {
+            if(step == 20) {
+                mmMenu = new me.eldodebug.soar.gui.mainmenu.GuiSoarMainMenu();
+                mc.displayGuiScreen(mmMenu);
+                mmLog("blur-sweep-created");
+            } else if(mmMenu == null || mc.currentScreen != mmMenu) {
+                return;
+            } else if(step == 60) {
+                me.eldodebug.soar.management.profile.mainmenu.BackgroundManager bm =
+                        Soar.getInstance().getProfileManager().getBackgroundManager();
+                bm.setCurrentBackground(bm.getBackgroundById(0));
+                bm.setOverlayOpacity(0F);
+                bm.setBlurRadius(3.2F);
+                SoarLogger.info("[uicapture] blur sweep radius=3.2");
+            } else if(step == 92) {
+                shot("blur-03.2");
+            } else if(step == 100) {
+                Soar.getInstance().getProfileManager().getBackgroundManager().setBlurRadius(4.0F);
+                SoarLogger.info("[uicapture] blur sweep radius=4.0");
+            } else if(step == 132) {
+                shot("blur-04.0");
+            } else if(step == 140) {
+                Soar.getInstance().getProfileManager().getBackgroundManager().setBlurRadius(4.8F);
+                SoarLogger.info("[uicapture] blur sweep radius=4.8");
+            } else if(step == 172) {
+                shot("blur-04.8");
+            } else if(step == 180) {
+                Soar.getInstance().getProfileManager().getBackgroundManager().setBlurRadius(9.2F);
+                SoarLogger.info("[uicapture] blur sweep radius=9.2");
+            } else if(step == 212) {
+                shot("blur-09.2");
+            } else if(step == 220) {
+                Soar.getInstance().getProfileManager().getBackgroundManager().setBlurRadius(10.0F);
+                SoarLogger.info("[uicapture] blur sweep radius=10.0");
+            } else if(step == 252) {
+                shot("blur-10.0");
+            } else if(step == 260) {
+                Soar.getInstance().getProfileManager().getBackgroundManager().setBlurRadius(10.8F);
+                SoarLogger.info("[uicapture] blur sweep radius=10.8");
+            } else if(step == 292) {
+                shot("blur-10.8");
+            } else if(step == 304) {
+                SoarLogger.info("[uicapture] blur sweep sequence finished");
+                shutdownNow();
+            }
+        } catch(Throwable t) {
+            SoarLogger.info("[uicapture] blur sweep error at " + step + ": " + t);
+            shutdownNow();
+        }
+    }
+
+    private static void runChipsCapture(Minecraft mc, int step) {
+        try {
+            if(step == 20) {
+                mmMenu = new me.eldodebug.soar.gui.mainmenu.GuiSoarMainMenu();
+                mc.displayGuiScreen(mmMenu);
+                mmLog("chips-created");
+            } else if(mmMenu == null || mc.currentScreen != mmMenu) {
+                return;
+            } else if(step == 55) {
+                mmClickAccountHeader(mc, "chips-open");
+            } else if(step == 120) {
+                mmLog("chips-open-steady");
+                shot("chips-open");
+            } else if(step == 128) {
+                SoarLogger.info("[uicapture] chips capture finished");
+                shutdownNow();
+            }
+        } catch(Throwable t) {
+            SoarLogger.info("[uicapture] chips error at " + step + ": " + t);
+            shutdownNow();
+        }
+    }
+
+    private static String mmSeq(String prefix, int n) {
+        return prefix + (n < 10 ? "-0" : "-") + n;
+    }
+
+    private static void runMainMenuSequence(Minecraft mc, int step) {
+        try {
+            if (step == 20) {
+                mmMenu = new me.eldodebug.soar.gui.mainmenu.GuiSoarMainMenu();
+                mc.displayGuiScreen(mmMenu);
+                SoarLogger.info("[uicapture] mm opened custom main menu");
+                mmLog("created");
+                return;
+            }
+            if (mmMenu == null || mc.currentScreen != mmMenu) {
+                return;
+            }
+            if (step == 85) {
+                mmLog("base");
+                shot("mm-base");
+            } else if (step == 87) {
+                mmClickAccountHeader(mc, "open-drop");
+            } else if (step >= 88 && step <= 96) {
+                shot(mmSeq("mm-drop", step - 87));
+            } else if (step == 98) {
+                mmClickAccountHeader(mc, "close-drop");
+            } else if (step >= 99 && step <= 105) {
+                shot(mmSeq("mm-dropclose", step - 98));
+            } else if (step == 108) {
+                mmClickAccountHeader(mc, "reopen-drop");
+            } else if (step == 126) {
+                mmLog("drop-open");
+                shot("mm-drop-open");
+            } else if (step == 128) {
+                mmClickAddAccount(mc, "add-account");
+            } else if (step == 130 || step == 134 || step == 140 || step == 146) {
+                mmLog("acc-debug-" + step);
+            } else if (step >= 129 && step <= 144) {
+                shot(mmSeq("mm-acc", step - 128));
+            } else if (step == 146) {
+                mmLog("acc-open");
+                shot("mm-acc-open");
+            } else if (step == 148) {
+                mmClickWallpaperButton(mc, "wall-during-acc");
+            } else if (step >= 149 && step <= 184) {
+                if ((step - 149) % 3 == 0) mmLog("switch-tick-" + (step - 148));
+                shot(mmSeq("mm-switch", step - 148));
+            } else if (step == 186) {
+                mmLog("bg-open");
+                shot("mm-bg-open");
+            } else if (step == 188) {
+                mmDirectClose("close-bg");
+            } else if (step >= 189 && step <= 204) {
+                if ((step - 189) % 4 == 0) mmLog("bgclose-tick-" + (step - 188));
+                shot(mmSeq("mm-bgclose", step - 188));
+            } else if (step == 206) {
+                mmLog("bgclose-done");
+                shot("mm-bgclose-done");
+            } else if (step == 210) {
+                mmClickWallpaperButton(mc, "reopen-bg");
+            } else if (step >= 211 && step <= 226) {
+                shot(mmSeq("mm-bgopen", step - 210));
+            } else if (step == 228) {
+                mmLog("bg-reopen");
+                shot("mm-bg-reopen");
+            } else if (step == 232) {
+                mmClickAccountHeader(mc, "pill-during-bg");
+            } else if (step >= 233 && step <= 268) {
+                if ((step - 233) % 3 == 0) mmLog("bgtoacc-tick-" + (step - 232));
+                shot(mmSeq("mm-bgtoacc", step - 232));
+            } else if (step == 270) {
+                mmLog("acc2");
+                shot("mm-acc2");
+            } else if (step == 272) {
+                mmDirectClose("close-acc");
+            } else if (step >= 273 && step <= 289) {
+                if (step == 279) {
+                    if(mmMenu.getOverlayScene() instanceof me.eldodebug.soar.gui.mainmenu.impl.AccountScene) {
+                        mmClickAccountHeader(mc, "hidden-pill-during-acc-close");
+                    } else {
+                        SoarLogger.info("[uicapture] mm hidden-pill-during-acc-close skipped, drawer already closed");
+                    }
+                }
+                if ((step - 273) % 4 == 0) mmLog("accclose-tick-" + (step - 272));
+                shot(mmSeq("mm-accclose", step - 272));
+            } else if (step == 291) {
+                mmLog("accclose-done");
+                shot("mm-accclose-done");
+            } else if (step == 294) {
+                mmClickAccountHeader(mc, "open-drop-for-offline");
+            } else if (step == 312) {
+                mmClickAddAccount(mc, "add-account-for-offline");
+            } else if (step == 330) {
+                mmLog("offline-panel");
+            } else if (step == 334) {
+                mmClickAccountTab(mc, 2);
+            } else if (step == 358) {
+                mmLog("token-tab-ready");
+                shot("mm-token-tab");
+            } else if (step == 378) {
+                mmClickAccountTab(mc, 3);
+            } else if (step == 402) {
+                mmLog("cookie-tab-ready");
+                shot("mm-cookie-tab");
+            } else if (step == 422) {
+                mmClickAccountTab(mc, 1);
+            } else if (step == 444) {
+                mmSetOfflineName(mc, "OfflineTest");
+            } else if (step == 452) {
+                mmLog("offline-tab-ready");
+                shot("mm-offline-tab");
+            } else if (step == 474) {
+                mmClickOfflineLogin(mc);
+            } else if (step == 510) {
+                mmLog("offline-login-result");
+                shot("mm-offline-after");
+            } else if (step == 526) {
+                mmLog("offline-login-result2");
+                SoarLogger.info("[uicapture] mm offline login sequence finished");
+                shutdownNow();
+            }
+        } catch (Throwable t) {
+            SoarLogger.info("[uicapture] mm sequence error at " + step + ": " + t);
+            t.printStackTrace();
+            shutdownNow();
+        }
+    }
+
+    private static String mmTimeCase;
+    private static long mmTimeStart;
+    private static int mmTimeSkip;
+
+    private static void mmTimeBegin(String name) {
+        mmTimeCase = name;
+        mmTimeStart = System.nanoTime();
+        // Spring targets are assigned by the first rendered frame; skip that setup tick for open measurements.
+        mmTimeSkip = name.startsWith("open-") ? 2 : 0;
+        SoarLogger.info("[uicapture] mm time begin " + name);
+    }
+
+    private static void mmTimeDone(String name) {
+        long ms = Math.round((System.nanoTime() - mmTimeStart) / 1000000.0);
+        SoarLogger.info("[uicapture] mm time " + name + " = " + ms + " ms");
+        mmTimeCase = null;
+    }
+
+    private static boolean mmSettled(Object scene) {
+        try {
+            Object gp = mmField(scene, "geometry");
+            if(!(mmField(gp, "value") instanceof Number)) gp = mmField(scene, "openSpring");
+            float v = ((Number) mmField(gp, "value")).floatValue();
+            float t = ((Number) mmField(gp, "target")).floatValue();
+            if (Math.abs(v - t) > 0.01F) return false;
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static void runMainMenuTiming(Minecraft mc, int step) {
+        try {
+            if (step == 20) {
+                mmMenu = new me.eldodebug.soar.gui.mainmenu.GuiSoarMainMenu();
+                mc.displayGuiScreen(mmMenu);
+                SoarLogger.info("[uicapture] mm time opened custom main menu");
+                return;
+            }
+            if (mmMenu == null || mc.currentScreen != mmMenu) return;
+            if (step == 80) {
+                mmMenu.openOverlay(mmMenu.getSceneByClass(me.eldodebug.soar.gui.mainmenu.impl.AccountScene.class), 0F, 0F);
+                mmTimeBegin("open-account");
+            } else if (step == 120) {
+                Object ov = mmMenu.getOverlayScene();
+                if (ov instanceof me.eldodebug.soar.gui.mainmenu.impl.AccountScene) {
+                    ((me.eldodebug.soar.gui.mainmenu.impl.AccountScene) ov).closeOverlay();
+                    mmTimeBegin("close-account");
+                }
+            } else if (step == 145) {
+                mmMenu.openOverlay(mmMenu.getSceneByClass(me.eldodebug.soar.gui.mainmenu.impl.BackgroundScene.class), 0F, 0F);
+                mmTimeBegin("open-background");
+            } else if (step == 185) {
+                Object ov = mmMenu.getOverlayScene();
+                if (ov instanceof me.eldodebug.soar.gui.mainmenu.impl.BackgroundScene) {
+                    ((me.eldodebug.soar.gui.mainmenu.impl.BackgroundScene) ov).closeOverlay();
+                    mmTimeBegin("close-background");
+                }
+            } else if (step == 210) {
+                mmMenu.openOverlay(mmMenu.getSceneByClass(me.eldodebug.soar.gui.mainmenu.impl.AccountScene.class), 0F, 0F);
+                mmTimeBegin("open-account-2");
+            } else if (step == 250) {
+                mmMenu.openOverlay(mmMenu.getSceneByClass(me.eldodebug.soar.gui.mainmenu.impl.BackgroundScene.class), 0F, 0F);
+                mmTimeBegin("switch-account-to-background");
+            }
+            if (mmTimeCase != null) {
+                if (mmTimeSkip > 0) {
+                    mmTimeSkip--;
+                    return;
+                }
+                Object ov = mmMenu.getOverlayScene();
+                if ((mmTimeCase.equals("open-account") || mmTimeCase.equals("open-account-2"))
+                        && ov instanceof me.eldodebug.soar.gui.mainmenu.impl.AccountScene && mmSettled(ov)) {
+                    mmTimeDone(mmTimeCase);
+                } else if (mmTimeCase.equals("open-background") && ov instanceof me.eldodebug.soar.gui.mainmenu.impl.BackgroundScene && mmSettled(ov)) {
+                    mmTimeDone("open-background");
+                } else if ((mmTimeCase.equals("close-account") || mmTimeCase.equals("close-background")) && ov == null) {
+                    mmTimeDone(mmTimeCase);
+                } else if (mmTimeCase.equals("switch-account-to-background") && ov instanceof me.eldodebug.soar.gui.mainmenu.impl.BackgroundScene) {
+                    mmTimeDone("switch-account-closed-and-background-first-appears");
+                    mmTimeBegin("settle-background-after-switch");
+                } else if (mmTimeCase.equals("settle-background-after-switch") && ov instanceof me.eldodebug.soar.gui.mainmenu.impl.BackgroundScene && mmSettled(ov)) {
+                    mmTimeDone("settle-background-after-switch");
+                }
+            }
+            if (step == 255) {
+                // Hold long enough for the switch to complete; the closing timer covers only the handoff.
+            } else if (step == 290) {
+                mmLog("timing-final");
+                SoarLogger.info("[uicapture] mm timing sequence finished");
+                shutdownNow();
+            }
+        } catch (Throwable t) {
+            SoarLogger.info("[uicapture] mm timing error at " + step + ": " + t);
+            t.printStackTrace();
+            shutdownNow();
+        }
     }
 
     private static boolean launchWorld(Minecraft mc) {

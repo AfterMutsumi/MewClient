@@ -51,6 +51,7 @@ public final class DangoMusicApi {
     private static Method trackName;
     private static Method trackArtists;
     private static Method trackDuration;
+    private static Method trackId;
     private static Class<?> textureClass;
     private static Method textureLocation;
 
@@ -121,6 +122,7 @@ public final class DangoMusicApi {
             trackName = trackClass.getMethod("getName");
             trackArtists = trackClass.getMethod("getArtists");
             trackDuration = trackClass.getMethod("getDurationMs");
+            trackId = trackClass.getMethod("getId");
         } catch (Throwable t) {
             SoarLogger.warn("[dango] 曲目绑定失败: " + t);
         }
@@ -996,4 +998,338 @@ public static boolean setModuleEnabled(String simpleName, boolean enabled) {
     public static void partyResync() { bindExtra(); try { if (partyResync != null) partyResync.invoke(listenParty); } catch (Throwable ignored) {} }
 
 
+
+    // ---- 灵动岛：读取 Dango SideLyrics 当前显示的一行歌词（没有歌词时返回 null）----
+    private static boolean lyricBindTried;
+    private static Object lyricModule;
+    private static Field lyricSideField;
+    private static Field lyricLastField;
+    private static Method frameGetLines;
+    private static Method frameGetIndex;
+    private static Method lineGetText;
+
+    private static void bindLyricLine() {
+        if (lyricModule != null || lyricBindTried) return;
+        if (moduleManager == null && !bindModules()) return;
+        lyricBindTried = true;
+        try {
+            Object map = modulesGetModules.invoke(moduleManager);
+            if (!(map instanceof java.util.Map)) return;
+            for (Object value : ((java.util.Map<?, ?>) map).values()) {
+                if (!(value instanceof List)) continue;
+                for (Object module : (List<?>) value) {
+                    if (module != null && module.getClass().getSimpleName().equals("LyricsModule")) {
+                        lyricModule = module;
+                        break;
+                    }
+                }
+                if (lyricModule != null) break;
+            }
+            if (lyricModule == null) return;
+            ClassLoader loader = DangoMusicApi.class.getClassLoader();
+            Class<?> sideCls = Class.forName("me.sorihiko.dango.module.impls.music.SideLyrics", true, loader);
+            lyricSideField = lyricModule.getClass().getDeclaredField("side");
+            lyricSideField.setAccessible(true);
+            lyricLastField = sideCls.getDeclaredField("last");
+            lyricLastField.setAccessible(true);
+            Class<?> frameCls = Class.forName("me.sorihiko.dango.module.impls.music.SideLyrics$Frame", true, loader);
+            frameGetLines = frameCls.getMethod("getLines");
+            frameGetIndex = frameCls.getMethod("getIndex");
+            lineGetText = Class.forName("me.sorihiko.dango.lyrics.LyricLine", true, loader).getMethod("getText");
+        } catch (Throwable t) {
+            lyricModule = null;
+        }
+    }
+
+    /** 返回 Dango 当前显示的歌词行；歌词未启用、还没加载或读取失败时返回 null。 */
+    public static String currentLyricLine() {
+        resolve();
+        if (!available) return null;
+        bindLyricLine();
+        if (lyricModule == null) return null;
+        try {
+            Object side = lyricSideField.get(lyricModule);
+            if (side == null) return null;
+            Object frame = lyricLastField.get(side);
+            if (frame == null) return null;
+            Object linesObj = frameGetLines.invoke(frame);
+            int index = ((Number) frameGetIndex.invoke(frame)).intValue();
+            if (!(linesObj instanceof List)) return null;
+            List<?> lines = (List<?>) linesObj;
+            if (index < 0 || index >= lines.size()) return null;
+            Object line = lines.get(index);
+            String text = (String) lineGetText.invoke(line);
+            if (text == null) return null;
+            text = text.trim();
+            return text.isEmpty() ? null : text;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    // ---- 独立歌词读取：不依赖 Dango 驾驶舱/3D歌词显示模块 ----
+    private static boolean lyricProviderBindTried;
+    private static Object lyricProviderInstance;
+    private static Method neteaseLyricById;
+    private static Method lyricsGetLines;
+    private static Method lyricLineGetTimeMs;
+    private static Method lyricLineGetText;
+    private static Method lyricsIndexAt;
+    private static Method lyricLineGetWords;
+    private static Method lyricWordGetStartMs;
+    private static Method lyricWordGetDurMs;
+    private static Method lyricWordGetText;
+
+    private static void bindLyricProvider() {
+        if (lyricProviderInstance != null || lyricProviderBindTried) return;
+        lyricProviderBindTried = true;
+        try {
+            ClassLoader loader = DangoMusicApi.class.getClassLoader();
+            Class<?> pc = Class.forName("me.sorihiko.dango.lyrics.LyricsProvider", true, loader);
+            lyricProviderInstance = pc.getField("INSTANCE").get(null);
+            neteaseLyricById = pc.getMethod("neteaseLyricById", long.class);
+            Class<?> lc = Class.forName("me.sorihiko.dango.lyrics.Lyrics", true, loader);
+            lyricsGetLines = lc.getMethod("getLines");
+            Class<?> lineCls = Class.forName("me.sorihiko.dango.lyrics.LyricLine", true, loader);
+            lyricLineGetTimeMs = lineCls.getMethod("getTimeMs");
+            lyricLineGetText = lineCls.getMethod("getText");
+            lyricsIndexAt = lc.getMethod("indexAt", long.class);
+            try {
+                lyricLineGetWords = lineCls.getMethod("getWords");
+                Class<?> wordCls = Class.forName("me.sorihiko.dango.lyrics.LyricWord", true, loader);
+                lyricWordGetStartMs = wordCls.getMethod("getStartMs");
+                lyricWordGetDurMs = wordCls.getMethod("getDurMs");
+                lyricWordGetText = wordCls.getMethod("getText");
+            } catch (Throwable ignored) {
+                lyricLineGetWords = null;
+            }
+        } catch (Throwable t) {
+            lyricProviderInstance = null;
+        }
+    }
+
+    public static long trackIdOf(Object track) {
+        resolve();
+        if (track == null) return -1L;
+        try {
+            if (trackId == null) return -1L;
+            return ((Number) trackId.invoke(track)).longValue();
+        } catch (Throwable t) {
+            return -1L;
+        }
+    }
+
+    /** 通过歌曲 id 直接从团子音乐歌词提供器拉取歌词（可能阻塞，调用方放到后台线程）。 */
+    public static Object fetchLyrics(long id) {
+        resolve();
+        bindLyricProvider();
+        if (lyricProviderInstance == null || id <= 0L) return null;
+        try {
+            return neteaseLyricById.invoke(lyricProviderInstance, Long.valueOf(id));
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    public static final class LyricReading {
+        public String text = "";
+        public float progress;
+        public long lineStartMs;
+        public long lineEndMs;
+        public String[] chars = new String[0];
+        public long[] charStartMs = new long[0];
+        public long[] charEndMs = new long[0];
+    }
+
+    /** 根据播放位置返回当前歌词行与行内进度（0~1），末尾/空行会沿用上一句非空歌词。 */
+    public static LyricReading readLyric(Object lyrics, long positionMs) {
+        if (lyrics == null || lyricsGetLines == null || lyricLineGetTimeMs == null || lyricLineGetText == null) return null;
+        try {
+            Object obj = lyricsGetLines.invoke(lyrics);
+            if (!(obj instanceof List)) return null;
+            List<?> lines = (List<?>) obj;
+            if (lines.isEmpty()) return null;
+            // 优先使用团子音乐自己的歌词行索引（按真实播放位置和每句时间戳二分定位），避免漂移或进度条式错觉。
+            int idx = -1;
+            if (lyricsIndexAt != null) {
+                try { idx = ((Number) lyricsIndexAt.invoke(lyrics, Long.valueOf(positionMs))).intValue(); } catch (Throwable ignored) { idx = -1; }
+            }
+            if (idx < 0) {
+                for (int i = 0; i < lines.size(); i++) {
+                    long t = ((Number) lyricLineGetTimeMs.invoke(lines.get(i))).longValue();
+                    if (t <= positionMs) idx = i; else break;
+                }
+            }
+            if (idx < 0) idx = 0;
+            if (idx >= lines.size()) idx = lines.size() - 1;
+            int displayIdx = idx;
+            String text = (String) lyricLineGetText.invoke(lines.get(displayIdx));
+            if (text == null || text.trim().isEmpty()) {
+                for (int j = idx - 1; j >= 0; j--) {
+                    String p = (String) lyricLineGetText.invoke(lines.get(j));
+                    if (p != null && !p.trim().isEmpty()) { displayIdx = j; text = p; break; }
+                }
+            }
+            if (text == null || text.trim().isEmpty()) return null;
+            long start = ((Number) lyricLineGetTimeMs.invoke(lines.get(displayIdx))).longValue();
+            long end = start + 1000L;
+            for (int j = displayIdx + 1; j < lines.size(); j++) {
+                long t = ((Number) lyricLineGetTimeMs.invoke(lines.get(j))).longValue();
+                if (t > start) { end = t; break; }
+            }
+            if (end <= start) end = start + 1000L;
+            float progress = (float) ((positionMs - start) / (double) (end - start));
+            if (progress < 0F) progress = 0F;
+            if (progress > 1F) progress = 1F;
+            if (displayIdx < idx) progress = 1F;
+            LyricReading r = new LyricReading();
+            r.text = text.trim();
+            r.progress = progress;
+            r.lineStartMs = start;
+            r.lineEndMs = end;
+            int n = r.text.length();
+            r.chars = new String[n];
+            r.charStartMs = new long[n];
+            r.charEndMs = new long[n];
+            if (!buildWordCharTimings(r, lines.get(displayIdx), start, end)) {
+                buildWeightedCharTimings(r, start, end);
+            }
+            return r;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 优先把团子音乐解析出的逐字时间戳（YRC）展开到每个字符；团子保留的是绝对毫秒，这里统一换成相对行首。 */
+    private static boolean buildWordCharTimings(LyricReading r, Object lineObj, long lineStart, long lineEnd) {
+        if (lyricLineGetWords == null || lyricWordGetStartMs == null || lyricWordGetDurMs == null || lyricWordGetText == null) return false;
+        try {
+            Object wordsObj = lyricLineGetWords.invoke(lineObj);
+            if (!(wordsObj instanceof List)) return false;
+            List<?> words = (List<?>) wordsObj;
+            if (words.isEmpty()) return false;
+            long lineDur = Math.max(1L, lineEnd - lineStart);
+            StringBuilder joined = new StringBuilder();
+            ArrayList<Long> starts = new ArrayList<Long>();
+            ArrayList<Long> ends = new ArrayList<Long>();
+            ArrayList<Character> joinedChars = new ArrayList<Character>();
+            for (Object w : words) {
+                if (w == null) continue;
+                String wt = (String) lyricWordGetText.invoke(w);
+                if (wt == null || wt.isEmpty()) continue;
+                long wsRaw = ((Number) lyricWordGetStartMs.invoke(w)).longValue();
+                long wdRaw = ((Number) lyricWordGetDurMs.invoke(w)).longValue();
+                // YRC 的逐字时间与整行时间同一基准（都是绝对毫秒）；不能再用“是否大于行时长”去猜，否则开头几句或长间奏行会错位。
+                long ws = wsRaw;
+                if (wsRaw >= lineStart) ws = wsRaw - lineStart;
+                if (ws < 0L) ws = 0L;
+                if (ws > lineDur) ws = lineDur;
+                long wd = Math.max(1L, wdRaw);
+                int len = wt.length();
+                double[] weights = new double[len];
+                double sum = 0.0D;
+                for (int i = 0; i < len; i++) {
+                    char ch = wt.charAt(i);
+                    double wgt = Character.isWhitespace(ch) ? 0.10D : (ch < 128 ? 0.55D : 1.0D);
+                    weights[i] = wgt;
+                    sum += wgt;
+                }
+                if (sum <= 0.0001D) sum = len;
+                double acc = 0.0D;
+                for (int i = 0; i < len; i++) {
+                    long cs = lineStart + ws + Math.round(wd * (acc / sum));
+                    acc += weights[i];
+                    long ce = lineStart + ws + Math.round(wd * (acc / sum));
+                    if (ce <= cs) ce = cs + 1L;
+                    joinedChars.add(Character.valueOf(wt.charAt(i)));
+                    starts.add(Long.valueOf(cs));
+                    ends.add(Long.valueOf(ce));
+                    joined.append(wt.charAt(i));
+                }
+            }
+            if (joinedChars.isEmpty()) return false;
+            String joinedText = joined.toString();
+            String target = r.text;
+            if (target.isEmpty()) return false;
+            // 情况一：完全一致（只容忍首尾空白）。
+            int lead = 0, tail = joinedText.length();
+            while (lead < tail && Character.isWhitespace(joinedText.charAt(lead))) lead++;
+            while (tail > lead && Character.isWhitespace(joinedText.charAt(tail - 1))) tail--;
+            if (tail - lead == target.length()) {
+                boolean same = true;
+                for (int i = 0; i < target.length(); i++) {
+                    if (joinedText.charAt(lead + i) != target.charAt(i)) { same = false; break; }
+                }
+                if (same) {
+                    for (int i = 0; i < target.length(); i++) {
+                        r.chars[i] = target.substring(i, i + 1);
+                        r.charStartMs[i] = starts.get(lead + i).longValue();
+                        r.charEndMs[i] = ends.get(lead + i).longValue();
+                    }
+                    return true;
+                }
+            }
+            // 情况二：YRC 文本与整行文本空白/标点略有差异时，只按非空白字符顺序对齐，避免整句退回成线性进度条。
+            StringBuilder jn = new StringBuilder();
+            ArrayList<Long> jnStarts = new ArrayList<Long>();
+            ArrayList<Long> jnEnds = new ArrayList<Long>();
+            for (int i = 0; i < joinedChars.size(); i++) {
+                char c = joinedChars.get(i).charValue();
+                if (Character.isWhitespace(c)) continue;
+                jn.append(c);
+                jnStarts.add(starts.get(i));
+                jnEnds.add(ends.get(i));
+            }
+            StringBuilder tn = new StringBuilder();
+            ArrayList<Integer> tPos = new ArrayList<Integer>();
+            for (int i = 0; i < target.length(); i++) {
+                char c = target.charAt(i);
+                if (Character.isWhitespace(c)) continue;
+                tn.append(c);
+                tPos.add(Integer.valueOf(i));
+            }
+            if (tn.length() == 0 || tn.length() != jn.length() || !tn.toString().equals(jn.toString())) return false;
+            long lastEnd = lineStart;
+            for (int i = 0; i < target.length(); i++) {
+                r.chars[i] = target.substring(i, i + 1);
+                r.charStartMs[i] = lastEnd;
+                r.charEndMs[i] = lineStart + Math.min(lineDur, Math.max(1L, lastEnd - lineStart + 1L));
+            }
+            for (int i = 0; i < tPos.size(); i++) {
+                int pos = tPos.get(i).intValue();
+                r.charStartMs[pos] = jnStarts.get(i).longValue();
+                r.charEndMs[pos] = jnEnds.get(i).longValue();
+                lastEnd = jnEnds.get(i).longValue();
+            }
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** LRC 没有逐字时间时，按整行起止时间与字符权重均匀估算每个字的时刻。 */
+    private static void buildWeightedCharTimings(LyricReading r, long lineStart, long lineEnd) {
+        int n = r.text.length();
+        if (n <= 0) return;
+        long lineDur = Math.max(1L, lineEnd - lineStart);
+        double[] weights = new double[n];
+        double sum = 0.0D;
+        for (int i = 0; i < n; i++) {
+            char ch = r.text.charAt(i);
+            double wgt = Character.isWhitespace(ch) ? 0.25D : (ch < 128 ? 0.55D : 1.0D);
+            weights[i] = wgt;
+            sum += wgt;
+        }
+        if (sum <= 0.0001D) sum = n;
+        double acc = 0.0D;
+        for (int i = 0; i < n; i++) {
+            r.chars[i] = r.text.substring(i, i + 1);
+            long cs = lineStart + Math.round(lineDur * (acc / sum));
+            acc += weights[i];
+            long ce = lineStart + Math.round(lineDur * (acc / sum));
+            if (ce <= cs) ce = cs + 1L;
+            r.charStartMs[i] = cs;
+            r.charEndMs[i] = ce;
+        }
+    }
 }

@@ -82,10 +82,12 @@ public class KeystrokesMod extends HUDMod {
 		this.restore();
 		
 		if(!unmarkedSetting.isToggled()) {
-			this.drawCenteredText(Keyboard.getKeyName(mc.gameSettings.keyBindForward.getKeyCode()), 32 + (28 / 2), (28 / 2) - 4, 12, Fonts.REGULAR);
-			this.drawCenteredText(Keyboard.getKeyName(mc.gameSettings.keyBindLeft.getKeyCode()), 0 + (28 / 2), 32 + (28 / 2) - 4, 12, Fonts.REGULAR);
-			this.drawCenteredText(Keyboard.getKeyName(mc.gameSettings.keyBindBack.getKeyCode()), 32 + (28 / 2), 32 + (28 / 2) - 4, 12, Fonts.REGULAR);
-			this.drawCenteredText(Keyboard.getKeyName(mc.gameSettings.keyBindRight.getKeyCode()), 64 + (28 / 2), 32 + (28 / 2) - 4, 12, Fonts.REGULAR);
+			// 用按字形墨迹盒居中的接口：旧的 drawCenteredText 按行高/墨迹宽估算，字母会在按键里偏右下。
+			// 每个键的几何是 28x28，中心点分别是 (46,14)、(14,46)、(46,46)、(78,46)。
+			this.drawCenteredTextMid(Keyboard.getKeyName(mc.gameSettings.keyBindForward.getKeyCode()), 32 + (28 / 2), 28 / 2, 12, Fonts.REGULAR);
+			this.drawCenteredTextMid(Keyboard.getKeyName(mc.gameSettings.keyBindLeft.getKeyCode()), 0 + (28 / 2), 32 + (28 / 2), 12, Fonts.REGULAR);
+			this.drawCenteredTextMid(Keyboard.getKeyName(mc.gameSettings.keyBindBack.getKeyCode()), 32 + (28 / 2), 32 + (28 / 2), 12, Fonts.REGULAR);
+			this.drawCenteredTextMid(Keyboard.getKeyName(mc.gameSettings.keyBindRight.getKeyCode()), 64 + (28 / 2), 32 + (28 / 2), 12, Fonts.REGULAR);
 		}
 		
 		if(spaceSetting.isToggled()) {

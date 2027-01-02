@@ -49,7 +49,7 @@ public class JumpResetIndicatorMod extends HUDMod {
 
 		Soar instance = Soar.getInstance();
 		NanoVGManager nvg = instance.getNanoVGManager();
-		AccentColor currentColor = instance.getColorManager().getCurrentColor();
+		AccentColor currentColor = instance.getColorManager().getHudColor();
 
 		String text = TranslateText.JUMP_RESET_LABEL.getText();
 		float textWidth = this.getTextWidth(text, 9.0F, Fonts.MEDIUM);

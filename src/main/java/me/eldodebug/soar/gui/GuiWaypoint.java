@@ -26,7 +26,9 @@ import net.minecraft.client.gui.ScaledResolution;
 
 public class GuiWaypoint extends GuiScreen {
 
-	private Animation introAnimation;
+	// 就地初始化，不能只在 initGui() 里 new：外部注入的客户端可能直接换掉 currentScreen
+	// 而不经过 initGui，此时第一次 drawScreen 读到 null，getValue() 直接空指针崩端。
+	private Animation introAnimation = new EaseBackIn(320, 1.0F, 2.0F);
 	private ScreenAnimation screenAnimation = new ScreenAnimation();
 	
 	private int x, y, width, height;

@@ -2,6 +2,7 @@ package me.eldodebug.soar.management.mods.impl;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.awt.Color;
 
 import org.lwjgl.input.Keyboard;
 
@@ -12,6 +13,7 @@ import me.eldodebug.soar.management.language.TranslateText;
 import me.eldodebug.soar.management.mods.Mod;
 import me.eldodebug.soar.management.mods.ModCategory;
 import me.eldodebug.soar.management.mods.settings.impl.ComboSetting;
+import me.eldodebug.soar.management.mods.settings.impl.ColorSetting;
 import me.eldodebug.soar.management.mods.settings.impl.KeybindSetting;
 import me.eldodebug.soar.management.mods.settings.impl.NumberSetting;
 import me.eldodebug.soar.management.mods.settings.impl.combo.Option;
@@ -24,6 +26,9 @@ public class GlobalSettingsMod extends Mod {
 			new Option(TranslateText.NORMAL), new Option(TranslateText.GLOW), new Option(TranslateText.OUTLINE), new Option(TranslateText.VANILLA),
 			new Option(TranslateText.OUTLINE_GLOW), new Option(TranslateText.VANILLA_GLOW), new Option(TranslateText.SHADOW),
 			new Option(TranslateText.DARK), new Option(TranslateText.LIGHT))));
+
+	// HUD 专用主题色：默认取 Default 强调色的主色，可被 AppearanceScene 里的 HSV 取色器自由改。
+	private ColorSetting hudColorSetting = new ColorSetting(TranslateText.HUD_COLOR, this, new Color(170, 255, 169), true);
 	
 	private NumberSetting volumeSetting = new NumberSetting(TranslateText.VOLUME, this, 0.8, 0, 1, false);
 	private KeybindSetting modMenuKeybindSetting = new KeybindSetting(TranslateText.KEYBIND, this, Keyboard.KEY_RSHIFT);
@@ -57,6 +62,10 @@ public class GlobalSettingsMod extends Mod {
 
 	public ComboSetting getModThemeSetting() {
 		return modThemeSetting;
+	}
+
+	public ColorSetting getHudColorSetting() {
+		return hudColorSetting;
 	}
 
 	/**

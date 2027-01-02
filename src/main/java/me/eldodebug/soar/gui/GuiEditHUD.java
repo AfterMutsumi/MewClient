@@ -35,7 +35,9 @@ import net.minecraft.client.gui.ScaledResolution;
 
 public class GuiEditHUD extends GuiScreen {
 
-	private Animation introAnimation;
+	// 就地初始化，不能只在 initGui() 里 new：外部注入的客户端可能直接换掉 currentScreen
+	// 而不经过 initGui，此时第一次 drawScreen 读到 null，getValue() 直接空指针崩端。
+	private Animation introAnimation = new EaseBackIn(320, 1.0F, 2.0F);
 	private final boolean fromModMenu;
 	private boolean snapping, canSnap;
 	private final ArrayList<HUDMod> mods;
@@ -260,6 +262,15 @@ public class GuiEditHUD extends GuiScreen {
 			row.cockpit = true;
 			layerRows.add(row);
 		}
+		// 聊天栏：原版画在自定义 HUD 之前、总被挡住。加进层级列表后由绘制顺序统一调度，
+		// 默认层级 100000 在所有 HUD 之上，可在这里往上/往下挪。
+		{
+			LayerRow row = new LayerRow();
+			row.name = "聊天栏";
+			row.key = "chat";
+			row.chat = true;
+			layerRows.add(row);
+		}
 		Collections.sort(layerRows, new Comparator<LayerRow>() {
 			@Override
 			public int compare(LayerRow a, LayerRow b) {
@@ -422,7 +433,8 @@ public class GuiEditHUD extends GuiScreen {
 		private String key;
 		private HUDMod mod;
 		private boolean cockpit;
-		private int layerValue() { return cockpit ? DangoBridge.getCockpitLyricsLayer() : mod.getHudLayer(); }
-		private void setLayerValue(int layer) { if(cockpit) DangoBridge.setCockpitLyricsLayer(layer); else mod.setHudLayer(layer); }
+		private boolean chat;
+		private int layerValue() { if(chat) return HUDMod.chatLayer; return cockpit ? DangoBridge.getCockpitLyricsLayer() : mod.getHudLayer(); }
+		private void setLayerValue(int layer) { if(chat) HUDMod.chatLayer = layer; else if(cockpit) DangoBridge.setCockpitLyricsLayer(layer); else mod.setHudLayer(layer); }
 	}
 }

@@ -229,6 +229,9 @@ public abstract class MixinMinecraft implements IMixinMinecraft {
     
     @Inject(method = "updateDisplay", at = @At("HEAD"))
     public void onUpdateDisplay(CallbackInfo ci) {
+    	// While loading, every swap must show the splash frame: repaint it into the back buffer first,
+    	// otherwise consecutive updateDisplay() calls alternate between the splash and a black buffer.
+    	GuiSplashScreen.redrawForDisplay();
     	if(Soar.getInstance().getEventManager() != null) {
     		new EventUpdateDisplay().call();
     	}
@@ -250,6 +253,7 @@ public abstract class MixinMinecraft implements IMixinMinecraft {
     @Inject(method = "refreshResources", at = @At("RETURN"))
     private void onRefreshResources(CallbackInfo ci) {
         BlurUtils.reload();
+        me.eldodebug.soar.management.mods.impl.MewIslandMod.markResourceReload();
     }
     
 	@Redirect(method = "runTick", at = @At(value = "INVOKE", target = "Lorg/lwjgl/input/Mouse;getEventDWheel()I"))
@@ -293,7 +297,9 @@ public abstract class MixinMinecraft implements IMixinMinecraft {
 			}
 		}
 		
-        return this.theWorld == null && this.currentScreen != null ? 60 : this.gameSettings.limitFramerate;
+        // Keep the user's frame-rate setting on the main menu too: the old 60 fps
+        // menu cap made every spring animation look choppy on high-refresh displays.
+        return this.gameSettings.limitFramerate;
     }
 	
     @Overwrite
@@ -317,6 +323,7 @@ public abstract class MixinMinecraft implements IMixinMinecraft {
     @Inject(method = "displayGuiScreen", at = @At("RETURN"), cancellable = true)
     public void displayGuiScreenInject(GuiScreen guiScreenIn, CallbackInfo ci) {
     	if(guiScreenIn instanceof GuiMainMenu) {
+    		GuiSplashScreen.finish();
 			displayGuiScreen(Soar.getInstance().getApi().getMainMenu());
 			return;
 		}

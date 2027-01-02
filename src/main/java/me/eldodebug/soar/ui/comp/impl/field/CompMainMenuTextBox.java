@@ -3,6 +3,8 @@ package me.eldodebug.soar.ui.comp.impl.field;
 import java.awt.Color;
 
 import me.eldodebug.soar.Soar;
+import me.eldodebug.soar.gui.style.IslandDesign;
+import me.eldodebug.soar.gui.style.IslandUi;
 import me.eldodebug.soar.management.nanovg.NanoVGManager;
 import me.eldodebug.soar.management.nanovg.font.Fonts;
 import me.eldodebug.soar.utils.ColorUtils;
@@ -38,79 +40,61 @@ public class CompMainMenuTextBox extends CompTextBoxBase {
 		NanoVGManager nvg = instance.getNanoVGManager();
 		
 		float height = this.getHeight();
+		float cx = this.getX();
+		float cy = this.getY() + height / 2F;
 		int selectionEnd = this.getSelectionEnd();
 		int cursorPosition = this.getCursorPosition();
 		String text = this.getText();
 		boolean focused = this.isFocused();
+		boolean hasPlaceholder = icon != null && title != null;
+		float basePad = hasPlaceholder ? 21F : 11F;
+
+		float font = Math.max(6.8F, Math.min(8.2F, height * 0.36F));
+		float textW = nvg.getTextWidth(text, font, Fonts.REGULAR);
+		float available = this.getWidth() - basePad - 8F;
+		float addX = textW > available ? available - textW : 0F;
+
+	    animation.setAnimation(!focused && text.isEmpty() ? 1.0F : 0.0F, 16);
+	    Color accent = IslandUi.accent();
+		float radius = height * 0.5F;
+
+		invalidateOriginal(nvg, cx, this.getY(), this.getWidth(), height, radius, accent, focused);
 		
-		float addX = 0;
-		float halfHeight = height / 2F;
-		
-		int outTextSize = 0;
-		String resultText = "";
-		
-		for(char c : this.getText().toCharArray()) {
-			
-			resultText = resultText + Character.toString(c);
-			
-			if(nvg.getTextWidth(resultText, halfHeight, Fonts.REGULAR) + halfHeight + 5 > this.getWidth()) {
-				outTextSize++;
-				
-			    addX = this.getWidth() - nvg.getTextWidth(resultText, halfHeight, Fonts.REGULAR) - halfHeight - 5;
-			}
+		if(hasPlaceholder && text.isEmpty()) {
+			float iconX = cx + 12F;
+			nvg.drawCenteredTextMid(icon, iconX, cy, IslandUi.MUTED, 8.6F, Fonts.ICON);
+			nvg.save();
+			nvg.translate((animation.getValue() * 8F) - 8F, 0F);
+			nvg.drawTextMid(IslandUi.fit(nvg, title, font, Fonts.REGULAR, available), cx + 21F, cy, ColorUtils.applyAlpha(IslandUi.DIM, (int) (animation.getValue() * 185)), font, Fonts.REGULAR);
+			nvg.restore();
 		}
 		
-	    if(selectionEnd < outTextSize) {
-	    	
-			StringBuilder reversedText = new StringBuilder(this.getText()).reverse();
-			
-	    	addX = this.getWidth() - nvg.getTextWidth(reversedText.toString().substring(outTextSize - selectionEnd), halfHeight, Fonts.REGULAR) - halfHeight - 5;
-	    }
-	    
-	    animation.setAnimation(!focused && this.getText().isEmpty() ? 1.0F : 0.0F, 16);
-		
-	    if(icon != null && title != null) {
-	    	
-			nvg.drawText(icon, this.getX() + 5, this.getY() + (this.getHeight() / 2) - (nvg.getTextHeight(text, halfHeight, Fonts.REGULAR) / 2), fontColor, halfHeight, Fonts.ICON);
-			
-			if(this.getText().isEmpty()) {
-				nvg.save();
-				nvg.translate((animation.getValue() * 8) - 8, 0);
-				nvg.drawText(title, this.getX() + 16, this.getY() + (this.getHeight() / 2) - (nvg.getTextHeight(text, halfHeight, Fonts.REGULAR) / 2) + 1, ColorUtils.applyAlpha(fontColor, (int) (animation.getValue() * 255)), halfHeight, Fonts.REGULAR);
-				nvg.restore();
-			}
-	    }
-		
-		nvg.drawRoundedRect(this.getX(), this.getY(), this.getWidth(), this.getHeight(), 4, backgroundColor);
-		
 		nvg.save();
-		nvg.scissor(this.getX() + 1, this.getY(), this.getWidth() - 2, this.getHeight());
+		nvg.intersectScissor(cx + 1F, this.getY() + 1F, this.getWidth() - 2F, height - 2F);
 		
-		addX = addX + ((title != null && icon != null) ? 16 : 5);
+		float textLeft = cx + basePad + addX;
 		
 		if(cursorPosition != selectionEnd) {
 			
 			int start = selectionEnd > cursorPosition ? cursorPosition : selectionEnd;
 			int end = selectionEnd > cursorPosition ? selectionEnd : cursorPosition;
 			
-			float selectionWidth = nvg.getTextWidth(this.getText().substring(start, end), halfHeight, Fonts.REGULAR);
-			float offset = nvg.getTextWidth(this.getText().substring(0, start), halfHeight, Fonts.REGULAR);
+			float selectionWidth = nvg.getTextWidth(text.substring(start, end), font, Fonts.REGULAR);
+			float offset = nvg.getTextWidth(text.substring(0, start), font, Fonts.REGULAR);
 			
 			if(selectionWidth != 0) {
-				nvg.drawRect(this.getX() + offset + addX - 1, this.getY() + (this.getHeight() / 2) - (nvg.getTextHeight(text, halfHeight, Fonts.REGULAR) / 2), selectionWidth, nvg.getTextHeight(text, halfHeight, Fonts.REGULAR), new Color(0, 135, 247));
+				nvg.drawRoundedRect(textLeft + offset - 1F, cy - 6F, selectionWidth + 2F, 12F, 3F, new Color(255, 255, 255, 90));
 			}
 		}
 		
-		nvg.drawText(this.getText(), this.getX() + addX, this.getY() + (this.getHeight() / 2) - (nvg.getTextHeight(text, halfHeight, Fonts.REGULAR) / 2) + 1, fontColor, halfHeight, Fonts.REGULAR);
+		nvg.drawTextMid(text, textLeft, cy, fontColor, font, Fonts.REGULAR);
 		
 		if(timer.delay(600)) {
 			
-			float position = nvg.getTextWidth(this.getText(), halfHeight, Fonts.REGULAR) - nvg.getTextWidth(this.getText().substring(cursorPosition), halfHeight, Fonts.REGULAR);
+			float position = nvg.getTextWidth(text, font, Fonts.REGULAR) - nvg.getTextWidth(text.substring(cursorPosition), font, Fonts.REGULAR);
 			
 			if(focused && cursorPosition == selectionEnd) {
-				nvg.drawRect(this.getX() + addX + position, 
-						this.getY() + (this.getHeight() / 2) - (nvg.getTextHeight(text, halfHeight, Fonts.REGULAR) / 2), 
-						0.7F, Math.max(8F, nvg.getTextHeight("Ag", halfHeight, Fonts.REGULAR)), fontColor);
+				nvg.drawRoundedRect(textLeft + position, cy - 6F, 1.1F, 12F, 0.55F, Color.WHITE);
 			}
 			
 			if(timer.delay(1200)) {
@@ -120,7 +104,12 @@ public class CompMainMenuTextBox extends CompTextBoxBase {
 		
 		nvg.restore();
 	}
-	
+
+	private void invalidateOriginal(NanoVGManager nvg, float x, float y, float width, float height, float radius, Color accent, boolean focused) {
+		float r = Math.min(IslandDesign.RADIUS, Math.min(radius, Math.min(width, height) * 0.5F));
+		IslandDesign.inputCapsule(nvg, x, y, width, height, r, focused ? 0.85F : 0F, 1F);
+	}
+
 	@Override
 	public void mouseClicked(int mouseX, int mouseY, int mouseButton) {
 		super.mouseClicked(mouseX, mouseY, mouseButton);

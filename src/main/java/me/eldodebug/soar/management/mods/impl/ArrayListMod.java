@@ -46,7 +46,7 @@ public class ArrayListMod extends HUDMod {
 	private void drawNanoVG() {
 		
 		Soar instance = Soar.getInstance();
-		AccentColor currentColor = instance.getColorManager().getCurrentColor();
+		AccentColor currentColor = instance.getColorManager().getHudColor();
 		
 		ArrayList<Mod> enabledMods = new ArrayList<Mod>();
 		int maxWidth = 0;

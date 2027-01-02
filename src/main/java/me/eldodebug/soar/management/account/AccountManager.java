@@ -109,6 +109,11 @@ public class AccountManager {
 			Multithreading.runAsync(()-> {
 				authenticator.loginWithRefreshToken(refreshToken);
 			});
+		}else if(account.getType().equals(AccountType.TOKEN) || account.getType().equals(AccountType.LAUNCHER)) {
+			// 启动器/TOKEN 账号保存了可用的正版 token，切回来必须恢复真实会话，不能当离线处理
+			setCurrentAccount(account);
+			applyStoredSession(account);
+			save();
 		}else if(account.getType().equals(AccountType.COOKIE)) {
 			setCurrentAccount(account);
 			applyStoredSession(account);

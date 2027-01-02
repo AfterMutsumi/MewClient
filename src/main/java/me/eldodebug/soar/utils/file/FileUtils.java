@@ -18,6 +18,7 @@ import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClients;
 
 import me.eldodebug.soar.logger.SoarLogger;
+import me.eldodebug.soar.utils.file.filter.ImageFileFilter;
 import me.eldodebug.soar.utils.file.filter.PngFileFilter;
 import me.eldodebug.soar.utils.file.filter.SoundFileFilter;
 
@@ -92,10 +93,14 @@ public class FileUtils {
     }
     
 	public static File selectImageFile() {
+		return selectImageFile(false);
+	}
+
+	public static File selectImageFile(boolean allowJpg) {
         
         JFileChooser fileChooser = new JFileChooser();
         
-        fileChooser.setFileFilter(new PngFileFilter());
+        fileChooser.setFileFilter(allowJpg ? new ImageFileFilter() : new PngFileFilter());
         fileChooser.setAcceptAllFileFilterUsed(false);
 
         int result = fileChooser.showOpenDialog(null);

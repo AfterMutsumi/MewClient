@@ -443,7 +443,8 @@ public class DangoSongCardMod extends HUDMod {
 		if(filled > 0.5F) {
 			// 渐变条走颜色路径，直接把 alpha 压进两个端点色
 			nvg.drawGradientRoundedRect(getX() + (barX * getScale()), getY() + (41F * getScale()), filled * getScale(), 3F * getScale(), 1.5F * getScale(),
-					fade(ModMenuTheme.primary(), alpha), fade(ModMenuTheme.secondary(), alpha));
+					fade(Soar.getInstance().getColorManager().getHudColor().getColor1(), alpha),
+					fade(Soar.getInstance().getColorManager().getHudColor().getColor2(), alpha));
 		}
 
 		drawText(format(position), barX, 47F, 7.5F, Fonts.REGULAR, fade(subInk, alpha));

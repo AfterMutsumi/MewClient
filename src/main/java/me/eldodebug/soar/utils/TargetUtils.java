@@ -10,6 +10,12 @@ public class TargetUtils {
 	private static TimerUtils timer = new TimerUtils();
 	
 	public static void onUpdate() {
+	
+		// 换世界/断线那一帧 thePlayer 与 theWorld 会短暂为 null，先挡掉再碰任何玩家字段。
+		if (mc.thePlayer == null || mc.theWorld == null) {
+			target = null;
+			return;
+		}
 		
 	    if (mc.objectMouseOver != null && mc.objectMouseOver.entityHit != null && mc.objectMouseOver.entityHit != target) {
 	        if (mc.objectMouseOver.entityHit instanceof AbstractClientPlayer && ServerUtils.isInTablist(mc.objectMouseOver.entityHit)) {
@@ -25,10 +31,8 @@ public class TargetUtils {
 
 	        if (target.isDead || mc.thePlayer.isDead) {
 	            target = null;
-	        } else if (mc.thePlayer != null) {
-	            if (target.isInvisible() || target.getDistanceToEntity(mc.thePlayer) > 12) {
-	                target = null;
-	            }
+	        } else if (target.isInvisible() || target.getDistanceToEntity(mc.thePlayer) > 12) {
+	            target = null;
 	        }
 	    }
 	}

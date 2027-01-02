@@ -1,11 +1,18 @@
 package me.eldodebug.soar.management.mods.impl;
 
 import java.awt.Color;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+
+import com.mojang.authlib.GameProfile;
 
 import org.lwjgl.nanovg.NVGLUFramebuffer;
 import org.lwjgl.nanovg.NanoVG;
@@ -25,10 +32,13 @@ import me.eldodebug.soar.management.mods.settings.impl.combo.Option;
 import me.eldodebug.soar.management.nanovg.NanoVGManager;
 import me.eldodebug.soar.management.nanovg.font.Fonts;
 import me.eldodebug.soar.utils.ColorUtils;
+import me.eldodebug.soar.utils.render.blur.HudBackdropBlur;
+import net.minecraft.client.entity.AbstractClientPlayer;
 import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.util.IChatComponent;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 
@@ -41,7 +51,6 @@ public class NametagsMod extends Mod {
 
 	private static NametagsMod instance;
 
-	private static final double MAX_DISTANCE = 64.0D;
 	// 11 格以内全不透明，11→15 格线性淡出，15 格完全消失（靠近时按同样曲线反向渐显）
 	private static final double FADE_START = 11.0D;
 	private static final double FADE_END = 15.0D;
@@ -58,10 +67,15 @@ public class NametagsMod extends Mod {
 	// 老显卡对纹理边长很挑，超过这个值可能创建失败；超了就等比降密度，而不是硬截断导致破框。
 	private static final int MAX_TEXTURE_DIM = 2048;
 	// 缩放项上下限：最小值 1.0 是合适大小，上限收到 2.0（旧区间 1.0~6.0 过大）
-	private static final float MIN_SCALE = 1.0F;
-	private static final float MAX_SCALE = 2.0F;
+	private static final float MIN_SCALE = 0.5F;
+	private static final float MAX_SCALE = 1.5F;
 	// 性能：遮挡射线不必每帧每人都做
 	private static final long OCCLUSION_INTERVAL = 120L;
+	// 性能：内容签名检查、同一标签两次重烘的最小间隔（毫秒）
+	private static final long SIGNATURE_CHECK_INTERVAL = 200L;
+	private static final long REBAKE_INTERVAL = 200L;
+	// ping 显示取整档位：避免逐帧的小抖动导致整张标签重烘
+	private static final int PING_BUCKET = 10;
 
 	private static final float PADDING = 4.0F;
 	private static final float NAME_SIZE = 9.0F;
@@ -71,13 +85,13 @@ public class NametagsMod extends Mod {
 	private static final float INFO_GAP = 1.5F;
 	// 被方块挡住时不再整块跳过绘制，而是保留一层"遮掩"的半透明轮廓
 	private static final float OCCLUDED_ALPHA = 0.38F;
-	// NanoVG 画进 FBO 的文字不吃 glColor，把透明度按 1/32 台阶烘进纹理，剩下用 glColor 补齐
-	private static final int ALPHA_STEPS = 32;
+	// NanoVG 画进 FBO 的文字不吃 glColor，把透明度按台阶烘进纹理，剩下用 glColor 补齐
+	// 台阶从 32 降到 8：淡入淡出时的重烘次数降到 1/4，glColor 的线性补偿仍让实际 alpha 连续
+	private static final int ALPHA_STEPS = 8;
 
-	// 区间 1.0-6.0、默认 1.0，与"目标信息"的缩放手感对齐：
-	// 原来 0.5-2.0 的毛病是上限太低（拉满只是 1.08 格高），下限又把滑块手柄挤在最左端，
-	// 现在下限收到 1.0（保住默认观感），上限放到 6.0，滑块整段行程都有可见变化。
-	private NumberSetting scaleSetting = new NumberSetting(TranslateText.NAMETAGS_SCALE, this, 1.0D, 1.0D, 2.0D, false);
+	// 范围 0.5~1.5、默认 1.0：原先把下限钉在 1.0（默认就是最小、再往上都嫌大），滑块没法往小调也调不到合适的中间值。
+	// 现在 1.0 是默认（就是原来最小值那个刚好的大小），可以往小缩到 0.5、往大到 1.5。
+	private NumberSetting scaleSetting = new NumberSetting(TranslateText.NAMETAGS_SCALE, this, 1.0D, 0.5D, 1.5D, false);
 	private BooleanSetting healthSetting = new BooleanSetting(TranslateText.NAMETAGS_HEALTH, this, true);
 	private BooleanSetting distanceSetting = new BooleanSetting(TranslateText.NAMETAGS_DISTANCE, this, true);
 	private BooleanSetting pingSetting = new BooleanSetting(TranslateText.NAMETAGS_PING, this, true);
@@ -86,6 +100,13 @@ public class NametagsMod extends Mod {
 
 	private final Map<EntityPlayer, Tag> tags = new HashMap<EntityPlayer, Tag>();
 	private long lastUpdate;
+	/**
+	 * 这一帧待画的标签，按距离从远到近排序后再画。
+	 * <p>名牌之间 depthMask(false)、不写深度，所以先画的会被后画的盖住；
+	 * 直接跟着 playerEntities 的实体顺序画，多人叠在一起时层级就是随机错的。
+	 * 从远到近画，近的标签最后落地，就能正确压在上面。</p>
+	 */
+	private final List<Tag> pendingDraw = new ArrayList<Tag>();
 
 	public NametagsMod() {
 		super(TranslateText.NAMETAGS, TranslateText.NAMETAGS_DESCRIPTION, ModCategory.RENDER);
@@ -119,6 +140,7 @@ public class NametagsMod extends Mod {
 		}
 
 		long now = System.currentTimeMillis();
+		this.pendingDraw.clear();
 		float delta = this.lastUpdate == 0L ? 0.016F : Math.min(0.25F, (now - this.lastUpdate) / 1000.0F);
 		this.lastUpdate = now;
 
@@ -154,18 +176,39 @@ public class NametagsMod extends Mod {
 			}
 
 			double distance = mc.thePlayer.getDistanceToEntity(player);
+			Tag tag = this.tags.get(player);
 
-			if (distance > MAX_DISTANCE) {
+			if (distance > FADE_END) {
+				// 淡出范围外不分配新 Tag、不做遮挡射线、不拼签名、不重烘纹理；
+				// 已有标签继续平滑淡出，淡到看不见再释放，避免玩家在 15 格边界抖动时反复建/删 FBO。
+				if (tag == null) {
+					continue;
+				}
+				tag.alpha += (0.0F - tag.alpha) * Math.min(1.0F, delta * FADE_SPEED);
+				float fadeAlpha = Math.max(0.0F, Math.min(1.0F, tag.alpha * tag.occlusionAlpha));
+				if (fadeAlpha < 0.01F) {
+					this.deleteFramebuffer(tag);
+					this.tags.remove(player);
+					continue;
+				}
+				if (tag.framebuffer == null) {
+					continue;
+				}
+				tag.renderAlpha = fadeAlpha;
+				this.queueDraw(player, tag, distance);
 				continue;
 			}
 
-			Tag tag = this.tags.get(player);
-
 			if (tag == null) {
 				tag = new Tag();
+				tag.cleanName = this.getCleanName(player);
 				// 新出现的标签直接对齐当前距离对应的透明度，避免出现瞬间全亮再淡出的跳变
 				tag.alpha = this.getTargetAlpha(distance);
 				this.tags.put(player, tag);
+			}
+
+			if (tag.cleanName == null) {
+				tag.cleanName = this.getCleanName(player);
 			}
 
 			// 遮挡改为"遮掩"：被挡住只是降成半透明，仍然继续走后续的淡化与绘制。
@@ -198,28 +241,61 @@ public class NametagsMod extends Mod {
 
 			// 文字是用 NanoVG 画进 FBO 的，不受 GlStateManager.color 的 alpha 调制，
 			// 所以把一段透明度烘进纹理（只在台阶变化时重画），剩余部分交给 glColor。
-			int alphaStep = Math.round(finalAlpha * ALPHA_STEPS);
+			// 向上取整保证 bakedAlpha >= 当前 finalAlpha，淡出被节流时 glColor 系数始终 <= 1。
+			int alphaStep = (int) Math.ceil(finalAlpha * ALPHA_STEPS);
 
 			if (alphaStep < 1) {
 				alphaStep = 1;
 			}
 
-			if (alphaStep != tag.bakedAlphaStep) {
-				tag.bakedAlphaStep = alphaStep;
-				tag.signature = null;
+			if (alphaStep > ALPHA_STEPS) {
+				alphaStep = ALPHA_STEPS;
 			}
 
-			tag.bakedAlpha = alphaStep / (float) ALPHA_STEPS;
 			tag.renderAlpha = finalAlpha;
 
-			if (!this.updateTexture(tag, player, distance, pixelRatio)) {
+			if (!this.updateTexture(tag, player, distance, pixelRatio, alphaStep, now)) {
 				continue;
 			}
 
-			this.drawTag(tag, player, partialTicks, scale);
+			this.queueDraw(player, tag, distance);
 		}
 
-		this.pruneTags(players);
+		this.flushDraw(partialTicks, scale);
+
+		if (!this.tags.isEmpty()) {
+			this.pruneTags(players);
+		}
+	}
+
+	/** 收进本帧待绘队列，真正绘制留到所有人处理完之后统一按距离排序。 */
+	private void queueDraw(EntityPlayer player, Tag tag, double distance) {
+		tag.drawPlayer = player;
+		tag.drawDistance = (float) distance;
+		this.pendingDraw.add(tag);
+	}
+
+	/** 从远到近画：近的标签最后画，叠在一起时正确压在上面。 */
+	private void flushDraw(float partialTicks, float scale) {
+
+		if (this.pendingDraw.isEmpty()) {
+			return;
+		}
+
+		Collections.sort(this.pendingDraw, new Comparator<Tag>() {
+			@Override
+			public int compare(Tag a, Tag b) {
+				return Float.compare(b.drawDistance, a.drawDistance);
+			}
+		});
+
+		for (Tag tag : this.pendingDraw) {
+			if (tag.drawPlayer != null) {
+				this.drawTag(tag, tag.drawPlayer, partialTicks, scale);
+			}
+		}
+
+		this.pendingDraw.clear();
 	}
 
 	private float getTargetAlpha(double distance) {
@@ -246,6 +322,12 @@ public class NametagsMod extends Mod {
 		float height = player.height * HITBOX_HEIGHT_RATIO * scale;
 		float width = height * ((float) tag.textureWidth / (float) tag.textureHeight);
 
+		// 玻璃底：只声明「这一帧有世界面板要磨砂」，位置交给下面按顶点屏幕坐标贴图决定。
+		// 被方块挡住的标签本体走深度测试本来就看不清，这时不声明，墙上就不会留糊斑。
+		if(!tag.occluded && backgroundSetting.isToggled()) {
+			HudBackdropBlur.requestWorldPanel(x, y + (height * 0.5F), z, width * 0.5F, height * 0.5F, 5F);
+		}
+
 		GlStateManager.pushMatrix();
 		GlStateManager.enableBlend();
 		GlStateManager.tryBlendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
@@ -269,6 +351,15 @@ public class NametagsMod extends Mod {
 
 		float halfWidth = width / 2.0F;
 
+		// 先贴一层玻璃：模糊纹理按顶点屏幕坐标采回，稍靠后 2mm；深度测试会让它被前面的实体挡住，
+		// 所以不会再「穿过玩家实体一直糊」。
+		// 圆角跟标签本体一致：nvg 那边传的 3.0 远大于卡片半高，内部会 clamp 成半高（胶囊形）。
+		HudBackdropBlur.drawGlassQuad(-halfWidth, height, halfWidth, 0.0F, height * 0.5F, -0.002F,
+				HudBackdropBlur.getWorldBlurTexture(), backgroundSetting.isToggled() ? tag.renderAlpha : 0F);
+
+		// 再贴标签自己的内容。
+		GlStateManager.color(1.0F, 1.0F, 1.0F, tag.renderAlpha / tag.bakedAlpha);
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, tag.framebuffer.texture());
 		// NanoVG 的 framebuffer 纹理在 GL 采样时 UV 双向翻转，这里按 TargetInfo 的约定映射
 		GL11.glBegin(GL11.GL_QUADS);
 		GL11.glTexCoord2f(1.0F, 1.0F); GL11.glVertex3f(-halfWidth, height, 0.0F);
@@ -289,19 +380,33 @@ public class NametagsMod extends Mod {
 		GlStateManager.popMatrix();
 	}
 
-	private boolean updateTexture(Tag tag, EntityPlayer player, double distance, float pixelRatio) {
+	private boolean updateTexture(Tag tag, EntityPlayer player, double distance, float pixelRatio, int alphaStep, long now) {
+
+		// 签名最多每 SIGNATURE_CHECK_INTERVAL 检查一次，避免每帧为所有可见玩家拼字符串和查 ping。
+		// 淡入（alpha 档上升）必须立即处理：旧纹理的 bakedAlpha 低于当前目标时 glColor 补不回来。
+		if (tag.framebuffer != null && now < tag.nextSignatureCheck && alphaStep <= tag.bakedAlphaStep) {
+			return true;
+		}
+
+		tag.nextSignatureCheck = now + SIGNATURE_CHECK_INTERVAL;
 
 		String info = this.getInfoText(player, distance);
 		// 密度必须进签名：面板的逻辑宽高与文字内容在缩放时完全没变，
 		// 只有烘纹理的像素密度变了。签名不含密度的话，拖动滑块会命中"签名相同"的短路分支，
 		// 纹理永不重烘——表现就是滑块能动、标签却一直糊，这正是之前缩放调不动的根因。
-		String signature = this.getSignature(player, info, pixelRatio);
+		String signature = this.getSignature(tag, player, info, pixelRatio, alphaStep);
 
 		if (tag.framebuffer != null && signature.equals(tag.signature)) {
 			return true;
 		}
 
-		int width = Math.max(16, (int) Math.ceil(this.getPanelWidth(player, info)));
+		// 同一标签两次重烘至少间隔 REBAKE_INTERVAL（淡入档位上升除外），
+		// 否则 ping 抖动 / 每走一格的距离变化会让 FBO 每帧重建。
+		if (tag.framebuffer != null && alphaStep <= tag.bakedAlphaStep && now - tag.lastBakeTime < REBAKE_INTERVAL) {
+			return true;
+		}
+
+		int width = Math.max(16, (int) Math.ceil(this.getPanelWidth(tag, info)));
 		int height = Math.max(8, (int) Math.ceil(this.getPanelHeight()));
 
 		int textureWidth = Math.max(1, (int) (width * pixelRatio));
@@ -347,8 +452,9 @@ public class NametagsMod extends Mod {
 		// 第三个参数是设备像素比：逻辑坐标仍按 width x height 排布，
 		// 但实际光栅化到 textureWidth x textureHeight，所以放大后文字依旧锐利。
 		NanoVG.nvgBeginFrame(context, width, height, pixelRatio);
-		NanoVG.nvgGlobalAlpha(context, tag.bakedAlpha);
-		this.drawPanel(nvg, player, info, width, height);
+		float bakedAlpha = alphaStep / (float) ALPHA_STEPS;
+		NanoVG.nvgGlobalAlpha(context, bakedAlpha);
+		this.drawPanel(nvg, tag, player, info, width, height);
 		NanoVG.nvgEndFrame(context);
 		GL11.glPopAttrib();
 
@@ -363,13 +469,16 @@ public class NametagsMod extends Mod {
 		GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
 
 		tag.signature = signature;
+		tag.bakedAlphaStep = alphaStep;
+		tag.bakedAlpha = bakedAlpha;
+		tag.lastBakeTime = now;
 
 		return true;
 	}
 
-	private void drawPanel(NanoVGManager nvg, EntityPlayer player, String info, int width, int height) {
+	private void drawPanel(NanoVGManager nvg, Tag tag, EntityPlayer player, String info, int width, int height) {
 
-		AccentColor currentColor = Soar.getInstance().getColorManager().getCurrentColor();
+		AccentColor currentColor = Soar.getInstance().getColorManager().getHudColor();
 
 		if (backgroundSetting.isToggled()) {
 			this.drawBackground(nvg, currentColor, 0.0F, 0.0F, width, height, 3.0F);
@@ -378,7 +487,7 @@ public class NametagsMod extends Mod {
 		float centerX = width / 2.0F;
 		float currentY = PADDING;
 
-		this.drawNameText(nvg, player.getName(), centerX, currentY, NAME_SIZE);
+		this.drawNameText(nvg, tag.cleanName, centerX, currentY, NAME_SIZE);
 
 		currentY += NAME_SIZE + BAR_GAP;
 
@@ -403,25 +512,22 @@ public class NametagsMod extends Mod {
 		}
 	}
 
-	private float getPanelWidth(EntityPlayer player, String info) {
+	private float getPanelWidth(Tag tag, String info) {
 
-		Tag tag = this.tags.get(player);
-		String key = player.getName() + "|" + String.valueOf(info);
+		String key = tag.cleanName + "|" + String.valueOf(info);
 
-		if (tag != null && key.equals(tag.widthKey)) {
+		if (key.equals(tag.widthKey)) {
 			return tag.widthCache;
 		}
 
 		NanoVGManager nvg = Soar.getInstance().getNanoVGManager();
 
-		float nameWidth = nvg.getTextWidth(player.getName(), NAME_SIZE, Fonts.MEDIUM);
+		float nameWidth = nvg.getTextWidth(tag.cleanName, NAME_SIZE, Fonts.MEDIUM);
 		float infoWidth = info == null ? 0.0F : nvg.getTextWidth(info, INFO_SIZE, Fonts.REGULAR);
 		float width = Math.max(nameWidth, infoWidth) + PADDING * 2.0F;
 
-		if (tag != null) {
-			tag.widthKey = key;
-			tag.widthCache = width;
-		}
+		tag.widthKey = key;
+		tag.widthCache = width;
 
 		return width;
 	}
@@ -445,10 +551,10 @@ public class NametagsMod extends Mod {
 		return distanceSetting.isToggled() || pingSetting.isToggled();
 	}
 
-	private String getSignature(EntityPlayer player, String info, float pixelRatio) {
+	private String getSignature(Tag tag, EntityPlayer player, String info, float pixelRatio, int alphaStep) {
 
 		Option theme = GlobalSettingsMod.getInstance().getModThemeSetting().getOption();
-		AccentColor currentColor = Soar.getInstance().getColorManager().getCurrentColor();
+		AccentColor currentColor = Soar.getInstance().getColorManager().getHudColor();
 
 		int health = (int) (player.getHealth() * 2.0F) / 2;
 
@@ -456,9 +562,9 @@ public class NametagsMod extends Mod {
 		// 把同一个档位判成两档、导致每帧反复重烘。
 		int ratioKey = Math.round(pixelRatio * 10.0F);
 
-		return player.getName() + "|" + health + "|" + String.valueOf(info) + "|" + theme.getName() + "|"
+		return tag.cleanName + "|" + health + "|" + String.valueOf(info) + "|" + theme.getName() + "|"
 				+ currentColor.getColor1().getRGB() + "|" + currentColor.getColor2().getRGB() + "|" + backgroundSetting.isToggled()
-				+ "|" + ratioKey;
+				+ "|" + healthSetting.isToggled() + "|" + ratioKey + "|" + alphaStep;
 	}
 
 	/**
@@ -490,7 +596,7 @@ public class NametagsMod extends Mod {
 		boolean isDark = theme.getTranslate().equals(TranslateText.DARK);
 		boolean isLight = theme.getTranslate().equals(TranslateText.LIGHT);
 
-		Color color = (isDark || isLight) ? Soar.getInstance().getColorManager().getCurrentColor().getInterpolateColor(255) : new Color(255, 255, 255, 255);
+		Color color = (isDark || isLight) ? Soar.getInstance().getColorManager().getHudColor().getInterpolateColor(255) : new Color(255, 255, 255, 255);
 
 		nvg.drawCenteredText(name, centerX, topY, color, size, Fonts.MEDIUM);
 	}
@@ -504,6 +610,9 @@ public class NametagsMod extends Mod {
 
 		if (pingSetting.isToggled() && playerInfo != null) {
 			ping = playerInfo.getResponseTime();
+			if (ping >= 0) {
+				ping = ((ping + PING_BUCKET / 2) / PING_BUCKET) * PING_BUCKET;
+			}
 		}
 
 		if (distanceText != null && ping >= 0) {
@@ -535,18 +644,18 @@ public class NametagsMod extends Mod {
 		boolean isDark = theme.getTranslate().equals(TranslateText.DARK);
 
 		if (isLight) {
-			nvg.drawRoundedRect(x, y, width, height, radius, new Color(240, 240, 240, 215));
+			nvg.drawRoundedRect(x, y, width, height, radius, new Color(240, 240, 240, 168));
 			return;
 		}
 
 		if (isDark) {
-			nvg.drawRoundedRect(x, y, width, height, radius, new Color(20, 20, 20, 215));
+			nvg.drawRoundedRect(x, y, width, height, radius, new Color(20, 20, 20, 168));
 			return;
 		}
 
 		if (isVanilla || isVanillaGlow || isOutline || isOutlineGlow) {
 
-			nvg.drawRoundedRect(x, y, width, height, radius, new Color(0, 0, 0, 110));
+			nvg.drawRoundedRect(x, y, width, height, radius, new Color(0, 0, 0, 86));
 
 			if (isOutline || isOutlineGlow) {
 				nvg.drawGradientOutlineRoundedRect(x - 1.0F, y - 1.0F, width + 2.0F, height + 2.0F, radius + 1.0F, 1.5F,
@@ -563,7 +672,7 @@ public class NametagsMod extends Mod {
 		if (isNormal || isGlow) {
 
 			nvg.drawGradientRoundedRect(x, y, width, height, radius,
-					ColorUtils.applyAlpha(currentColor.getColor1(), 215), ColorUtils.applyAlpha(currentColor.getColor2(), 215));
+					ColorUtils.applyAlpha(currentColor.getColor1(), 168), ColorUtils.applyAlpha(currentColor.getColor2(), 168));
 
 			if (isGlow) {
 				nvg.drawGradientShadow(x, y, width, height, radius, currentColor.getColor1(), currentColor.getColor2());
@@ -573,7 +682,7 @@ public class NametagsMod extends Mod {
 		}
 
 		nvg.drawGradientRoundedRect(x, y, width, height, radius,
-				ColorUtils.applyAlpha(currentColor.getColor1(), 215), ColorUtils.applyAlpha(currentColor.getColor2(), 215));
+				ColorUtils.applyAlpha(currentColor.getColor1(), 168), ColorUtils.applyAlpha(currentColor.getColor2(), 168));
 	}
 
 	private boolean isOccluded(EntityPlayer player, float partialTicks) {
@@ -586,8 +695,98 @@ public class NametagsMod extends Mod {
 		return movingObjectPosition != null;
 	}
 
+	/**
+	 * 优先取玩家的游戏档案名（和灵动岛 targetName 一致），避免服务器自定义显示名里的颜色代码/前缀；
+	 * 没有档案名时回退到去色后的显示名或实体名。
+	 */
+	private String getCleanName(EntityPlayer player) {
+
+		String raw = null;
+
+		if (player instanceof AbstractClientPlayer) {
+			try {
+				GameProfile profile = ((AbstractClientPlayer) player).getGameProfile();
+				if (profile != null) {
+					raw = profile.getName();
+				}
+			} catch (Throwable ignored) {
+			}
+		}
+
+		String clean = sanitizeName(raw);
+
+		if (!clean.isEmpty()) {
+			return clean;
+		}
+
+		try {
+			IChatComponent displayName = player.getDisplayName();
+			raw = displayName == null ? null : displayName.getUnformattedText();
+		} catch (Throwable ignored) {
+			raw = null;
+		}
+
+		clean = sanitizeName(raw);
+
+		if (!clean.isEmpty()) {
+			return clean;
+		}
+
+		clean = sanitizeName(player.getName());
+
+		return clean.isEmpty() ? "Player" : clean;
+	}
+
+	/** 去掉 § 颜色/格式代码（含大写）、控制字符、零宽/方向格式符，并压缩多余空白。 */
+	private static String sanitizeName(String raw) {
+
+		if (raw == null) {
+			return "";
+		}
+
+		StringBuilder sb = new StringBuilder(raw.length());
+		boolean lastSpace = false;
+
+		for (int i = 0; i < raw.length(); i++) {
+			char ch = raw.charAt(i);
+
+			if (ch == '\u00a7') {
+				i++;
+				continue;
+			}
+
+			if (ch < 32 || ch == 127 || Character.isISOControl(ch)) {
+				continue;
+			}
+
+			// 零宽字符、方向控制符、BOM 等在游戏字体里会渲染成方块或导致名字乱序
+			if ((ch >= '\u200b' && ch <= '\u200f') || (ch >= '\u202a' && ch <= '\u202e')
+					|| (ch >= '\u2060' && ch <= '\u206f') || ch == '\ufeff' || ch == '\u00ad') {
+				continue;
+			}
+
+			if (Character.isWhitespace(ch) || ch == '\u00a0') {
+				if (!lastSpace && sb.length() > 0) {
+					sb.append(' ');
+					lastSpace = true;
+				}
+				continue;
+			}
+
+			lastSpace = false;
+			sb.append(ch);
+		}
+
+		while (sb.length() > 0 && sb.charAt(sb.length() - 1) == ' ') {
+			sb.deleteCharAt(sb.length() - 1);
+		}
+
+		return sb.toString();
+	}
+
 	private void pruneTags(List<EntityPlayer> players) {
 
+		Set<EntityPlayer> present = new HashSet<EntityPlayer>(players);
 		Iterator<Map.Entry<EntityPlayer, Tag>> iterator = this.tags.entrySet().iterator();
 
 		while (iterator.hasNext()) {
@@ -595,11 +794,7 @@ public class NametagsMod extends Mod {
 			Map.Entry<EntityPlayer, Tag> entry = iterator.next();
 
 			EntityPlayer player = entry.getKey();
-			boolean remove = player == null || !players.contains(player) || player.isDead;
-
-			if (!remove && mc.thePlayer != null && mc.thePlayer.getDistanceToEntity(player) > MAX_DISTANCE) {
-				remove = true;
-			}
+			boolean remove = player == null || !present.contains(player) || player.isDead;
 
 			if (remove) {
 				this.deleteFramebuffer(entry.getValue());
@@ -633,6 +828,9 @@ public class NametagsMod extends Mod {
 		private NVGLUFramebuffer framebuffer;
 		private int textureWidth, textureHeight;
 		private String signature;
+		private String cleanName;
+		private long nextSignatureCheck;
+		private long lastBakeTime;
 		private float alpha = 1.0F;
 
 		// 遮挡遮掩用的乘数（0.38 = 被方块挡住），与距离淡化相乘得到最终透明度
@@ -644,6 +842,9 @@ public class NametagsMod extends Mod {
 
 		private long nextOcclusionCheck;
 		private boolean occluded;
+		// 本帧排序用的距离与所属玩家（绘制推迟到队列里统一做）
+		private EntityPlayer drawPlayer;
+		private float drawDistance;
 
 		private String widthKey;
 		private float widthCache;

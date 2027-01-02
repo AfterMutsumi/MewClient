@@ -64,7 +64,11 @@ public class AssetManager {
 				return false;
 			}
 			
-			imageCache.put(location.getResourcePath(), new NVGAsset(NanoVG.nvgCreateImageRGBA(nvg, width[0], height[0], NanoVG.NVG_IMAGE_REPEATX | NanoVG.NVG_IMAGE_REPEATY | NanoVG.NVG_IMAGE_GENERATE_MIPMAPS, buffer), width[0], height[0]));
+			try {
+				imageCache.put(location.getResourcePath(), new NVGAsset(NanoVG.nvgCreateImageRGBA(nvg, width[0], height[0], NanoVG.NVG_IMAGE_REPEATX | NanoVG.NVG_IMAGE_REPEATY | NanoVG.NVG_IMAGE_GENERATE_MIPMAPS, buffer), width[0], height[0]));
+			} finally {
+				STBImage.stbi_image_free(buffer);
+			}
 			
 			return true;
 		}
@@ -112,7 +116,11 @@ public class AssetManager {
 				return false;
 			}
 			
-			imageCache.put(key, new NVGAsset(NanoVG.nvgCreateImageRGBA(nvg, width[0], height[0], NanoVG.NVG_IMAGE_REPEATX | NanoVG.NVG_IMAGE_REPEATY | NanoVG.NVG_IMAGE_GENERATE_MIPMAPS, buffer), width[0], height[0]));
+			try {
+				imageCache.put(key, new NVGAsset(NanoVG.nvgCreateImageRGBA(nvg, width[0], height[0], NanoVG.NVG_IMAGE_REPEATX | NanoVG.NVG_IMAGE_REPEATY | NanoVG.NVG_IMAGE_GENERATE_MIPMAPS, buffer), width[0], height[0]));
+			} finally {
+				STBImage.stbi_image_free(buffer);
+			}
 			fileCacheKeys.put(name, key);
 			
 			return true;
@@ -185,6 +193,15 @@ public class AssetManager {
 		return imageCache.get(location.getResourcePath()).getImage();
 	}
 	
+	public NVGAsset getAsset(ResourceLocation location) {
+		return imageCache.get(location.getResourcePath());
+	}
+
+	public NVGAsset getAsset(File file) {
+		String key = fileCacheKeys.get(file.getName());
+		return imageCache.get(key != null ? key : getFileCacheKey(file));
+	}
+
 	public int getImage(File file) {
 		
 		String key = fileCacheKeys.get(file.getName());
